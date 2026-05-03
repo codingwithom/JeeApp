@@ -13,6 +13,7 @@ export function MiniPlayer() {
   } = useMusicContext();
   const { theme } = useAppContext();
   const [isMinimized, setIsMinimized] = useState(false);
+  const [isDraggingVolume, setIsDraggingVolume] = useState(false);
 
   if (!currentSong) return null;
 
@@ -35,9 +36,21 @@ export function MiniPlayer() {
   return (
     <motion.div
       initial={{ y: 100 }}
-      animate={{ y: isMinimized ? "calc(100% - 60px)" : 0 }}
+      animate={{ y: isMinimized ? "calc(100% - 48px)" : 0 }}
       transition={{ type: "spring", damping: 20, stiffness: 300 }}
-      className={`fixed bottom-0 left-0 right-0 ${isMinimized ? "h-16" : "h-20"} ${bgClass} backdrop-blur-xl border-t flex items-center px-4 md:px-6 z-50 gap-4 transition-all duration-300`}
+      className={`fixed bottom-0 left-0 right-0 ${isMinimized ? "h-12" : "h-20"} ${bgClass} backdrop-blur-xl border-t flex items-center px-4 md:px-6 z-50 gap-4 transition-all duration-300`}
+      onMouseMove={e => {
+        if (!isDraggingVolume) return;
+        const volumeSliders = document.querySelectorAll('[data-testid="miniplayer-volume"]');
+        volumeSliders.forEach(slider => {
+          const rect = (slider as HTMLElement).getBoundingClientRect();
+          if (e.clientX >= rect.left && e.clientX <= rect.right) {
+            setVolume(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
+          }
+        });
+      }}
+      onMouseUp={() => setIsDraggingVolume(false)}
+      onMouseLeave={() => setIsDraggingVolume(false)}
     >
       {!isMinimized && (
         <>
@@ -109,53 +122,37 @@ export function MiniPlayer() {
           </div>
 
           <div className="w-1/4 hidden md:flex items-center justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              className={`h-7 w-7 ${mutedTextClass}`}
-              onClick={() => setVolume(Math.max(0, volume - 0.1))}
-              title="Decrease volume"
-            >
-              <VolumeX className="h-4 w-4" />
-            </Button>
             <div
-              className={`w-24 h-1 ${barBgClass} rounded-full cursor-pointer group`}
+              className={`w-24 h-1 ${barBgClass} rounded-full cursor-pointer group relative`}
               onClick={e => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 setVolume(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
               }}
+              onMouseDown={() => setIsDraggingVolume(true)}
               data-testid="miniplayer-volume"
             >
-              <div className={`h-full ${barFillClass} rounded-full`} style={{ width: `${volume * 100}%` }} />
+              <div className={`h-full ${barFillClass} rounded-full relative`} style={{ width: `${volume * 100}%` }}>
+                <div className={`absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 ${isDark ? "bg-white" : "bg-black"} rounded-full shadow-md cursor-grab active:cursor-grabbing`} />
+              </div>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className={`h-7 w-7 ${mutedTextClass}`}
-              onClick={() => setVolume(Math.min(1, volume + 0.1))}
-              title="Increase volume"
-            >
-              <Volume2 className="h-4 w-4" />
-            </Button>
           </div>
         </>
       )}
 
       {isMinimized && (
-        <div className="flex items-center gap-3 w-full">
-          <div className="w-10 h-10 rounded bg-gradient-to-br from-primary to-purple-600 flex-shrink-0 overflow-hidden flex items-center justify-center">
+        <div className="flex items-center gap-2 w-full">
+          <div className="w-8 h-8 rounded bg-gradient-to-br from-primary to-purple-600 flex-shrink-0 overflow-hidden flex items-center justify-center">
             {currentSong.coverUrl ? (
               <img src={currentSong.coverUrl} alt="cover" className="w-full h-full object-cover" />
             ) : (
-              <Music className={`h-5 w-5 ${isDark ? "text-white/60" : "text-black/60"}`} />
+              <Music className={`h-4 w-4 ${isDark ? "text-white/60" : "text-black/60"}`} />
             )}
           </div>
           <div className="min-w-0 flex-1">
             <p className={`text-xs font-semibold truncate ${textClass}`}>{currentSong.title}</p>
-            <p className={`text-[10px] ${mutedTextClass} truncate`}>{currentSong.artist}</p>
           </div>
-          <Button variant="ghost" size="icon" className={`h-8 w-8 ${textClass}`} onClick={togglePlay} data-testid="miniplayer-mini-play">
-            {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          <Button variant="ghost" size="icon" className={`h-6 w-6 ${textClass}`} onClick={togglePlay} data-testid="miniplayer-mini-play">
+            {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
           </Button>
         </div>
       )}
