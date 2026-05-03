@@ -32,7 +32,7 @@ interface DailyRecord {
 const PRIORITY_COLORS: Record<Task["priority"], string> = {
   High: "bg-red-500/20 text-red-400 border-red-500/30",
   Medium: "bg-amber-500/20 text-amber-400 border-amber-500/30",
-  Low: "bg-slate-500/20 text-slate-400 border-slate-500/30",
+  Low: "bg-muted text-muted-foreground border-border",
 };
 
 function getTodayStr() {
@@ -103,13 +103,13 @@ function MiniCalendar({
   }
 
   return (
-    <div className="absolute z-50 top-full mt-1 left-0 bg-[#0f1117] border border-white/10 rounded-xl shadow-2xl p-3 w-60">
+    <div className="absolute z-50 top-full mt-1 left-0 bg-card border border-border rounded-xl shadow-2xl p-3 w-60">
       <div className="flex items-center justify-between mb-2">
-        <button onClick={prevMonth} className="p-1 text-muted-foreground hover:text-white">
+        <button onClick={prevMonth} className="p-1 text-muted-foreground hover:text-foreground">
           <ChevronLeft className="h-3.5 w-3.5" />
         </button>
-        <span className="text-xs font-semibold text-white">{monthLabel}</span>
-        <button onClick={nextMonth} className="p-1 text-muted-foreground hover:text-white">
+        <span className="text-xs font-semibold text-foreground">{monthLabel}</span>
+        <button onClick={nextMonth} className="p-1 text-muted-foreground hover:text-foreground">
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -130,10 +130,10 @@ function MiniCalendar({
               onClick={() => toggleDate(dateStr)}
               className={`text-[11px] rounded-md py-1 font-medium transition-colors ${
                 local.includes(dateStr)
-                  ? "bg-primary text-white"
+                  ? "bg-primary text-primary-foreground"
                   : dateStr === getTodayStr()
                   ? "border border-primary/50 text-primary"
-                  : "text-muted-foreground hover:text-white hover:bg-white/5"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
               }`}
             >
               {parseInt(dateStr.slice(8))}
@@ -142,7 +142,7 @@ function MiniCalendar({
         )}
       </div>
 
-      <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/5">
+      <div className="flex items-center justify-between mt-2 pt-2 border-t border-border">
         <span className="text-[10px] text-muted-foreground">{local.length} selected</span>
         <div className="flex gap-1">
           <button
@@ -205,7 +205,7 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
           value={title}
           onChange={e => setTitle(e.target.value)}
           placeholder="Add a todo..."
-          className="bg-black/50 border-white/10 flex-1"
+          className="bg-muted border-border flex-1"
           onFocus={() => setExpanded(true)}
           data-testid="input-new-task"
         />
@@ -240,8 +240,7 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
                   type="month"
                   value={deadlineMonth}
                   onChange={e => setDeadlineMonth(e.target.value)}
-                  className="h-7 text-xs bg-black/50 border border-white/10 rounded-md px-2 text-white"
-                  style={{ colorScheme: "dark" }}
+                  className="h-7 text-xs bg-muted border border-border rounded-md px-2 text-foreground"
                   data-testid="input-deadline"
                 />
               </div>
@@ -250,7 +249,7 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
               <div className="flex flex-wrap gap-1.5 items-center relative">
                 <button
                   type="button"
-                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${recurring ? "border-primary text-primary bg-primary/10" : "border-white/10 text-muted-foreground hover:border-white/20"}`}
+                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${recurring ? "border-primary text-primary bg-primary/10" : "border-border text-muted-foreground hover:border-primary/50"}`}
                   onClick={() => { setRecurring(v => !v); if (!recurring) setScheduledDates([]); }}
                   data-testid="toggle-recurring"
                 >
@@ -260,7 +259,7 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
                 <div className="relative">
                   <button
                     type="button"
-                    className={`flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors ${scheduledDates.length > 0 ? "border-green-500/40 text-green-400 bg-green-500/10" : "border-white/10 text-muted-foreground hover:border-white/20"}`}
+                    className={`flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors ${scheduledDates.length > 0 ? "border-green-500/40 text-green-400 bg-green-500/10" : "border-border text-muted-foreground hover:border-primary/50"}`}
                     onClick={() => { setShowCal(v => !v); setRecurring(false); }}
                     data-testid="button-choose-dates"
                   >
@@ -339,16 +338,16 @@ function TaskItem({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, x: -20, height: 0 }}
-      className={`rounded-xl border transition-all ${task.completed ? "opacity-50 bg-white/3 border-transparent" : "bg-black/40 border-white/8 hover:border-white/15"}`}
+      className={`rounded-xl border transition-all ${task.completed ? "opacity-50 bg-muted border-transparent" : "bg-muted/50 border-border hover:border-primary/30"}`}
       data-testid={`task-item-${task.id}`}
     >
       <div className="p-3 flex items-start gap-3">
         <button
-          className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${task.completed ? "bg-primary border-primary" : "border-white/30 hover:border-primary"}`}
+          className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${task.completed ? "bg-primary border-primary" : "border-muted-foreground hover:border-primary"}`}
           onClick={() => onUpdate({ ...task, completed: !task.completed, progress: task.completed ? 0 : 100 })}
           data-testid={`button-toggle-${task.id}`}
         >
-          {task.completed && <CheckCircle2 className="h-3 w-3 text-white" />}
+          {task.completed && <CheckCircle2 className="h-3 w-3 text-primary-foreground" />}
         </button>
 
         <div className="flex-1 min-w-0">
@@ -357,7 +356,7 @@ function TaskItem({
               <input
                 value={editTitle}
                 onChange={e => setEditTitle(e.target.value)}
-                className="w-full bg-transparent text-sm text-white outline-none border-b border-primary pb-0.5"
+                className="w-full bg-transparent text-sm text-foreground outline-none border-b border-primary pb-0.5"
                 autoFocus
                 onKeyDown={e => {
                   if (e.key === "Enter") saveEdit();
@@ -370,7 +369,7 @@ function TaskItem({
                   <button
                     key={p}
                     type="button"
-                    className={`px-1.5 py-0.5 text-[10px] rounded border transition-colors ${editPriority === p ? PRIORITY_COLORS[p] : "border-white/10 text-muted-foreground"}`}
+                    className={`px-1.5 py-0.5 text-[10px] rounded border transition-colors ${editPriority === p ? PRIORITY_COLORS[p] : "border-border text-muted-foreground"}`}
                     onClick={() => setEditPriority(p)}
                   >
                     {p}
@@ -380,8 +379,7 @@ function TaskItem({
                   type="month"
                   value={editDeadline}
                   onChange={e => setEditDeadline(e.target.value)}
-                  className="h-5 text-[10px] bg-black/50 border border-white/10 rounded px-1 text-white"
-                  style={{ colorScheme: "dark" }}
+                  className="h-5 text-[10px] bg-muted border border-border rounded px-1 text-foreground"
                 />
               </div>
               <div className="flex gap-1">
@@ -396,7 +394,7 @@ function TaskItem({
           ) : (
             <>
               <p
-                className={`text-sm font-medium leading-snug cursor-pointer hover:text-white transition-colors ${task.completed ? "line-through text-muted-foreground" : "text-white"}`}
+                className={`text-sm font-medium leading-snug cursor-pointer hover:text-foreground transition-colors ${task.completed ? "line-through text-muted-foreground" : "text-foreground"}`}
                 onDoubleClick={() => setEditing(true)}
                 data-testid={`task-title-${task.id}`}
               >
@@ -532,16 +530,16 @@ export function TodoSystem() {
   const deleteTask = (id: string) => setTasks(prev => prev.filter(x => x.id !== id));
 
   return (
-    <Card className="p-4 bg-card/50 backdrop-blur-sm border-white/5 flex flex-col" style={{ minHeight: 480 }}>
+    <Card className="p-4 bg-card/50 backdrop-blur-sm border-border flex flex-col" style={{ minHeight: 480 }}>
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="text-base font-bold text-[#ffffff]">ToDo List</h2>
+          <h2 className="text-base font-bold text-foreground">ToDo List</h2>
           <p className="text-xs text-muted-foreground">{completed}/{todayTasks.length} today</p>
         </div>
         <select
           value={sortBy}
           onChange={e => setSortBy(e.target.value as typeof sortBy)}
-          className="text-xs bg-black/50 border border-white/10 rounded-md px-2 py-1 text-muted-foreground"
+          className="text-xs bg-muted border border-border rounded-md px-2 py-1 text-foreground"
           data-testid="select-sort"
         >
           <option value="default">Default</option>
