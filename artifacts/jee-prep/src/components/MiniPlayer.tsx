@@ -1,7 +1,7 @@
 import { useMusicContext } from "@/context/MusicContext";
 import { useAppContext } from "@/context/AppContext";
 import { Button } from "@/components/ui/button";
-import { Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Repeat1, Music, ChevronDown, ChevronUp } from "lucide-react";
+import { Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Repeat1, Music, ChevronDown, ChevronUp, Volume2, VolumeX } from "lucide-react";
 import { motion } from "framer-motion";
 import { useState } from "react";
 
@@ -109,6 +109,15 @@ export function MiniPlayer() {
           </div>
 
           <div className="w-1/4 hidden md:flex items-center justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-7 w-7 ${mutedTextClass}`}
+              onClick={() => setVolume(Math.max(0, volume - 0.1))}
+              title="Decrease volume"
+            >
+              <VolumeX className="h-4 w-4" />
+            </Button>
             <div
               className={`w-24 h-1 ${barBgClass} rounded-full cursor-pointer group`}
               onClick={e => {
@@ -119,6 +128,15 @@ export function MiniPlayer() {
             >
               <div className={`h-full ${barFillClass} rounded-full`} style={{ width: `${volume * 100}%` }} />
             </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-7 w-7 ${mutedTextClass}`}
+              onClick={() => setVolume(Math.min(1, volume + 0.1))}
+              title="Increase volume"
+            >
+              <Volume2 className="h-4 w-4" />
+            </Button>
           </div>
         </>
       )}
