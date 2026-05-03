@@ -73,18 +73,6 @@ export default function HomePage() {
         </Card>
 
         <TodoTrackerCard />
-
-        <Card className="p-4 bg-card border-border flex items-center gap-4">
-          <div className="h-12 w-12 rounded-full bg-purple-500/15 flex items-center justify-center border border-purple-500/25 flex-shrink-0">
-            <Trophy className="h-6 w-6 text-purple-500" />
-          </div>
-          <div>
-            <p className="text-sm text-muted-foreground">Mock Score</p>
-            <p className="text-2xl font-bold text-foreground">
-              180<span className="text-sm text-muted-foreground font-normal">/300</span>
-            </p>
-          </div>
-        </Card>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
