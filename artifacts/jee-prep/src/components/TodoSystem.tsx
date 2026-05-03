@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { useTagsContext } from "@/context/TagsContext";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Plus, Trash2, CheckCircle2, Timer,
-  Pencil, Check, X, ChevronLeft, ChevronRight, CalendarDays,
+  Pencil, Check, X, ChevronLeft, ChevronRight, CalendarDays, Tag as TagIcon,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { motion, AnimatePresence } from "framer-motion";
@@ -22,6 +23,7 @@ export interface Task {
   timerSeconds: number;
   timerRunning: boolean;
   createdDate: string;
+  tagId?: string;
 }
 
 interface DailyRecord {
@@ -61,7 +63,61 @@ function isVisibleToday(task: Task): boolean {
   return task.createdDate === today;
 }
 
-// ── Mini multi-select calendar ────────────────────────────────────────────────
+// ── Tag selector ──────────────────────────────────────────────────────────────
+function TagSelector({
+  value,
+  onChange,
+}: {
+  value: string | undefined;
+  onChange: (id: string | undefined) => void;
+}) {
+  const { tags } = useTagsContext();
+  if (tags.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap gap-1.5 items-center">
+      <TagIcon className="h-3 w-3 text-muted-foreground" />
+      <button
+        type="button"
+        onClick={() => onChange(undefined)}
+        className={`px-2 py-1 text-xs rounded-md border transition-colors ${
+          !value
+            ? "border-border bg-muted text-muted-foreground"
+            : "border-border/50 text-muted-foreground hover:border-border"
+        }`}
+      >
+        None
+      </button>
+      {tags.map(tag => (
+        <button
+          key={tag.id}
+          type="button"
+          onClick={() => onChange(value === tag.id ? undefined : tag.id)}
+          className={`px-2 py-1 text-xs rounded-md border-2 font-semibold transition-all ${
+            value === tag.id ? "opacity-100 scale-105" : "opacity-60 hover:opacity-80"
+          }`}
+          style={
+            value === tag.id
+              ? {
+                  borderColor: tag.color,
+                  backgroundColor: tag.color + "25",
+                  color: tag.color,
+                }
+              : {
+                  borderColor: tag.color + "60",
+                  backgroundColor: "transparent",
+                  color: tag.color,
+                }
+          }
+        >
+          {tag.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── Mini multi-select calendar ─────────────────────────────────────────────────
 function MiniCalendar({
   selected,
   onChange,
@@ -163,13 +219,14 @@ function MiniCalendar({
   );
 }
 
-// ── Add task form ─────────────────────────────────────────────────────────────
+// ── Add task form ──────────────────────────────────────────────────────────────
 function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState<Task["priority"]>("Medium");
   const [deadlineMonth, setDeadlineMonth] = useState(getCurrentMonth);
   const [recurring, setRecurring] = useState(false);
   const [scheduledDates, setScheduledDates] = useState<string[]>([]);
+  const [tagId, setTagId] = useState<string | undefined>(undefined);
   const [expanded, setExpanded] = useState(false);
   const [showCal, setShowCal] = useState(false);
 
@@ -188,12 +245,14 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
       timerSeconds: 0,
       timerRunning: false,
       createdDate: getTodayStr(),
+      tagId,
     });
     setTitle("");
     setDeadlineMonth(getCurrentMonth());
     setPriority("Medium");
     setRecurring(false);
     setScheduledDates([]);
+    setTagId(undefined);
     setExpanded(false);
     setShowCal(false);
   };
@@ -245,7 +304,10 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
                 />
               </div>
 
-              {/* Row 2: Daily Repeat + Choose Dates + Collapse */}
+              {/* Row 2: Tags */}
+              <TagSelector value={tagId} onChange={setTagId} />
+
+              {/* Row 3: Daily Repeat + Choose Dates + Collapse */}
               <div className="flex flex-wrap gap-1.5 items-center relative">
                 <button
                   type="button"
@@ -291,7 +353,7 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
   );
 }
 
-// ── Task item ─────────────────────────────────────────────────────────────────
+// ── Task item ──────────────────────────────────────────────────────────────────
 function TaskItem({
   task,
   onUpdate,
@@ -301,11 +363,15 @@ function TaskItem({
   onUpdate: (t: Task) => void;
   onDelete: (id: string) => void;
 }) {
+  const { getTag } = useTagsContext();
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
   const [editPriority, setEditPriority] = useState<Task["priority"]>(task.priority);
   const [editDeadline, setEditDeadline] = useState(task.deadlineMonth ?? "");
+  const [editTagId, setEditTagId] = useState<string | undefined>(task.tagId);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const tag = task.tagId ? getTag(task.tagId) : undefined;
 
   useEffect(() => {
     if (task.timerRunning) {
@@ -323,6 +389,7 @@ function TaskItem({
         title: editTitle.trim(),
         priority: editPriority,
         deadlineMonth: editDeadline || undefined,
+        tagId: editTagId,
       });
     }
     setEditing(false);
@@ -339,8 +406,21 @@ function TaskItem({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, x: -20, height: 0 }}
       className={`rounded-xl border transition-all ${task.completed ? "opacity-50 bg-muted border-transparent" : "bg-muted/50 border-border hover:border-primary/30"}`}
+      style={
+        !task.completed && tag
+          ? { borderColor: tag.color + "50" }
+          : {}
+      }
       data-testid={`task-item-${task.id}`}
     >
+      {/* Tag color bar */}
+      {tag && !task.completed && (
+        <div
+          className="h-0.5 w-full rounded-t-xl"
+          style={{ backgroundColor: tag.color }}
+        />
+      )}
+
       <div className="p-3 flex items-start gap-3">
         <button
           className={`mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${task.completed ? "bg-primary border-primary" : "border-muted-foreground hover:border-primary"}`}
@@ -382,6 +462,7 @@ function TaskItem({
                   className="h-5 text-[10px] bg-muted border border-border rounded px-1 text-foreground"
                 />
               </div>
+              <TagSelector value={editTagId} onChange={setEditTagId} />
               <div className="flex gap-1">
                 <button onClick={saveEdit} className="text-green-400 p-0.5">
                   <Check className="h-3 w-3" />
@@ -404,6 +485,18 @@ function TaskItem({
                 <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${PRIORITY_COLORS[task.priority]}`}>
                   {task.priority}
                 </span>
+                {tag && (
+                  <span
+                    className="text-[10px] font-bold px-1.5 py-0.5 rounded border"
+                    style={{
+                      borderColor: tag.color + "60",
+                      backgroundColor: tag.color + "20",
+                      color: tag.color,
+                    }}
+                  >
+                    {tag.name}
+                  </span>
+                )}
                 {deadlineLabel && (
                   <span className="text-[10px] text-muted-foreground">Due {deadlineLabel}</span>
                 )}
@@ -472,7 +565,7 @@ function TaskItem({
   );
 }
 
-// ── Exported tracker hook (used in HomePage) ──────────────────────────────────
+// ── Exported tracker hook (used in HomePage) ───────────────────────────────────
 export function useTodoStats() {
   const [tasks] = useLocalStorage<Task[]>("jee_tasks", []);
   const [dailyRecords] = useLocalStorage<Record<string, DailyRecord>>("jee_daily_records", {});
@@ -496,7 +589,7 @@ export function useTodoStats() {
   return { totalCompleted, totalTasks, pct, todayCompleted, todayTotal };
 }
 
-// ── Main component ─────────────────────────────────────────────────────────────
+// ── Main component ──────────────────────────────────────────────────────────────
 export function TodoSystem() {
   const [tasks, setTasks] = useLocalStorage<Task[]>("jee_tasks", []);
   const [, setDailyRecords] = useLocalStorage<Record<string, DailyRecord>>("jee_daily_records", {});
@@ -567,7 +660,7 @@ export function TodoSystem() {
         {sorted.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
             <CheckCircle2 className="h-10 w-10 mb-2 opacity-20" />
-            <p className="text-sm font-medium text-white">No todos for today</p>
+            <p className="text-sm font-medium text-foreground">No todos for today</p>
             <p className="text-xs mt-1">Add a todo above to get started</p>
           </div>
         )}

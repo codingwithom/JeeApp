@@ -5,11 +5,12 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppProvider, useAppContext } from "@/context/AppContext";
 import { MusicProvider } from "@/context/MusicContext";
 import { StreakProvider } from "@/context/StreakContext";
+import { TagsProvider } from "@/context/TagsContext";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/LoginPage";
 import { Sidebar } from "@/components/Sidebar";
 import HomePage from "@/pages/HomePage";
-import CalendarPage from "@/pages/CalendarPage";
+import TagsPage from "@/pages/TagsPage";
 import MusicPage from "@/pages/MusicPage";
 import PDFPage from "@/pages/PDFPage";
 import { MiniPlayer } from "@/components/MiniPlayer";
@@ -20,7 +21,7 @@ const queryClient = new QueryClient();
 
 const PAGE_LABELS: Record<string, string> = {
   "/": "Dashboard",
-  "/calendar": "Calendar",
+  "/tags": "Tags",
   "/music": "Focus Music",
   "/pdf": "PDF Viewer",
 };
@@ -73,7 +74,7 @@ function Router() {
     <ProtectedLayout>
       <Switch>
         <Route path="/" component={HomePage} />
-        <Route path="/calendar" component={CalendarPage} />
+        <Route path="/tags" component={TagsPage} />
         <Route path="/music" component={MusicPage} />
         <Route path="/pdf" component={PDFPage} />
         <Route component={NotFound} />
@@ -86,16 +87,18 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AppProvider>
-        <MusicProvider>
-          <StreakProvider>
-            <TooltipProvider>
-              <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-                <Router />
-              </WouterRouter>
-              <Toaster />
-            </TooltipProvider>
-          </StreakProvider>
-        </MusicProvider>
+        <TagsProvider>
+          <MusicProvider>
+            <StreakProvider>
+              <TooltipProvider>
+                <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+                  <Router />
+                </WouterRouter>
+                <Toaster />
+              </TooltipProvider>
+            </StreakProvider>
+          </MusicProvider>
+        </TagsProvider>
       </AppProvider>
     </QueryClientProvider>
   );

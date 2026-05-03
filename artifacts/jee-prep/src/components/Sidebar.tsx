@@ -1,7 +1,7 @@
 import { Link, useLocation } from "wouter";
 import { useAppContext } from "@/context/AppContext";
 import { motion } from "framer-motion";
-import { Home, Calendar, Music, FileText, LogOut, Moon, Sun, ChevronLeft, ChevronRight } from "lucide-react";
+import { Home, Tag, Music, FileText, LogOut, Moon, Sun, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,13 +13,13 @@ export function Sidebar() {
 
   const links = [
     { href: "/", label: "Dashboard", icon: Home },
-    { href: "/calendar", label: "Calendar", icon: Calendar },
+    { href: "/tags", label: "Tags", icon: Tag },
     { href: "/music", label: "Focus Music", icon: Music },
     { href: "/pdf", label: "PDF Viewer", icon: FileText },
   ];
 
   return (
-    <motion.aside 
+    <motion.aside
       animate={{ width: collapsed ? 80 : 260 }}
       className="hidden md:flex flex-col h-screen bg-sidebar border-r border-white/5 backdrop-blur-xl relative z-40 transition-all duration-300"
     >
@@ -49,8 +49,8 @@ export function Sidebar() {
                 <link.icon className="h-5 w-5 shrink-0" />
                 {!collapsed && <span className="font-medium">{link.label}</span>}
                 {active && (
-                  <motion.div 
-                    layoutId="sidebar-active" 
+                  <motion.div
+                    layoutId="sidebar-active"
                     className="absolute left-0 w-1 h-8 bg-primary rounded-r-full"
                   />
                 )}
@@ -61,17 +61,17 @@ export function Sidebar() {
       </nav>
 
       <div className="p-4 border-t border-white/5 space-y-2">
-        <Button 
-          variant="ghost" 
-          className={cn("w-full justify-start gap-3", collapsed && "justify-center px-0")} 
+        <Button
+          variant="ghost"
+          className={cn("w-full justify-start gap-3", collapsed && "justify-center px-0")}
           onClick={toggleTheme}
         >
           {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           {!collapsed && <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>}
         </Button>
-        <Button 
-          variant="ghost" 
-          className={cn("w-full justify-start gap-3 text-destructive hover:bg-destructive/10 hover:text-destructive", collapsed && "justify-center px-0")} 
+        <Button
+          variant="ghost"
+          className={cn("w-full justify-start gap-3 text-destructive hover:bg-destructive/10 hover:text-destructive", collapsed && "justify-center px-0")}
           onClick={logout}
         >
           <LogOut className="h-5 w-5" />
