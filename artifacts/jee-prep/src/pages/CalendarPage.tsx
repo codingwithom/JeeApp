@@ -853,20 +853,6 @@ export default function CalendarPage() {
 
         {/* Tag management & filters */}
         <TagEditorSection />
-
-        <div className="px-3 pb-3 shrink-0">
-          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">My Calendars</p>
-          {[
-            { name: "JEE Prep", color: "#3B82F6" },
-            { name: "Exams", color: "#EF4444" },
-            { name: "Personal", color: "#10B981" },
-          ].map(cal => (
-            <div key={cal.name} className="flex items-center gap-2 py-1">
-              <div className="w-3 h-3 rounded-sm shrink-0" style={{ backgroundColor: cal.color }} />
-              <span className="text-xs text-foreground">{cal.name}</span>
-            </div>
-          ))}
-        </div>
       </div>
 
       {/* ── Main area ── */}
