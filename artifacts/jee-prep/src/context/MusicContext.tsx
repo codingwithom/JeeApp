@@ -5,6 +5,8 @@ export interface Song {
   id: string;
   title: string;
   artist: string;
+  description?: string;
+  tags?: string[];
   url: string;
   coverUrl?: string;
   duration?: number;
@@ -34,6 +36,7 @@ interface MusicContextType {
   addSongToPlaylist: (playlistId: string, song: Song) => void;
   addLocalSongToPlaylist: (playlistId: string, song: Song, fileData: ArrayBuffer) => Promise<void>;
   removeSongFromPlaylist: (playlistId: string, songId: string) => void;
+  updateSong: (playlistId: string, songId: string, updates: Partial<Song>) => void;
   playSong: (song: Song, playlistId?: string) => void;
   togglePlay: () => void;
   setVolume: (v: number) => void;
@@ -70,17 +73,14 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const skipSaveRef = useRef(true); // skip first save while restoring
+  const skipSaveRef = useRef(true);
 
-  // ── Restore local song blob URLs from IndexedDB on mount ──────────────────
+  // ── Restore local song blob URLs from IndexedDB on mount ─────────────────
   useEffect(() => {
     const restore = async () => {
       const stored = loadPlaylistsFromStorage();
       const hasLocal = stored.some(p => p.songs.some(s => s.isLocal && s.idbKey));
-      if (!hasLocal) {
-        skipSaveRef.current = false;
-        return;
-      }
+      if (!hasLocal) { skipSaveRef.current = false; return; }
       const restored = await Promise.all(
         stored.map(async p => ({
           ...p,
@@ -106,7 +106,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     restore();
   }, []);
 
-  // ── Persist playlists (local songs saved with url:"" to avoid blob URLs) ──
+  // ── Persist playlists ────────────────────────────────────────────────────
   useEffect(() => {
     if (skipSaveRef.current) return;
     const toSave = playlists.map(p => ({
@@ -116,7 +116,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem("jee_playlists", JSON.stringify(toSave));
   }, [playlists]);
 
-  // ── Audio element setup (created once) ───────────────────────────────────
+  // ── Audio element setup ───────────────────────────────────────────────────
   useEffect(() => {
     const audio = new Audio();
     audio.volume = 0.8;
@@ -182,10 +182,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
             const idx = playlist.songs.findIndex(s => s.id === cs.id);
             let nextIdx: number;
             if (rm === "none") {
-              if (idx >= playlist.songs.length - 1) {
-                setIsPlaying(false);
-                return pls;
-              }
+              if (idx >= playlist.songs.length - 1) { setIsPlaying(false); return pls; }
               nextIdx = idx + 1;
             } else {
               nextIdx = (idx + 1) % playlist.songs.length;
@@ -232,10 +229,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   };
 
   const seek = (time: number) => {
-    if (audioRef.current) {
-      audioRef.current.currentTime = time;
-      setProgress(time);
-    }
+    if (audioRef.current) { audioRef.current.currentTime = time; setProgress(time); }
   };
 
   const nextSong = () => {
@@ -251,10 +245,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const prevSong = () => {
     if (!currentSong || !currentPlaylistId) return;
-    if (audioRef.current && audioRef.current.currentTime > 3) {
-      audioRef.current.currentTime = 0;
-      return;
-    }
+    if (audioRef.current && audioRef.current.currentTime > 3) { audioRef.current.currentTime = 0; return; }
     const playlist = playlists.find(p => p.id === currentPlaylistId);
     if (!playlist || playlist.songs.length === 0) return;
     const idx = playlist.songs.findIndex(s => s.id === currentSong.id);
@@ -277,13 +268,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     );
 
   const addLocalSongToPlaylist = async (
-    playlistId: string,
-    song: Song,
-    fileData: ArrayBuffer
+    playlistId: string, song: Song, fileData: ArrayBuffer
   ): Promise<void> => {
-    if (song.idbKey) {
-      await idbSet(song.idbKey, fileData);
-    }
+    if (song.idbKey) await idbSet(song.idbKey, fileData);
     addSongToPlaylist(playlistId, song);
   };
 
@@ -293,6 +280,17 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         p.id === playlistId ? { ...p, songs: p.songs.filter(s => s.id !== songId) } : p
       )
     );
+
+  const updateSong = (playlistId: string, songId: string, updates: Partial<Song>) => {
+    setPlaylists(prev =>
+      prev.map(p =>
+        p.id === playlistId
+          ? { ...p, songs: p.songs.map(s => s.id === songId ? { ...s, ...updates } : s) }
+          : p
+      )
+    );
+    setCurrentSong(prev => (prev && prev.id === songId ? { ...prev, ...updates } : prev));
+  };
 
   const toggleShuffle = () => setIsShuffle(prev => !prev);
   const toggleRepeat = () =>
@@ -307,6 +305,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         isShuffle, repeatMode, analyserNode,
         addPlaylist, deletePlaylist, renamePlaylist,
         addSongToPlaylist, addLocalSongToPlaylist, removeSongFromPlaylist,
+        updateSong,
         playSong, togglePlay, setVolume, seek, nextSong, prevSong,
         toggleShuffle, toggleRepeat, getAudioElement,
       }}

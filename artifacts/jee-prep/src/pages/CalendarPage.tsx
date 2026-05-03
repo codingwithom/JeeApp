@@ -1,9 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ChevronLeft, ChevronRight, Plus, X, Trash2, Clock, AlignLeft, Search, Settings } from "lucide-react";
+import {
+  ChevronLeft, ChevronRight, Plus, X, Search, Tag,
+  Repeat,
+} from "lucide-react";
 
 interface CalEvent {
   id: string;
@@ -13,185 +16,333 @@ interface CalEvent {
   end: string;
   color: string;
   recurrence: "none" | "daily" | "weekly";
+  tags?: string[];
 }
 
-const EVENT_COLORS = ["#4f46e5","#0ea5e9","#10b981","#f59e0b","#ef4444","#8b5cf6"];
-const HOURS = Array.from({ length: 24 }, (_, i) => i);
-const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const CELL_H = 52;
+const EVENT_COLORS = [
+  "#3B82F6","#10B981","#F59E0B","#EF4444","#8B5CF6","#EC4899","#06B6D4","#F97316",
+];
 
-function pad(n: number) { return n.toString().padStart(2,"0"); }
-function dateKey(d: Date) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
-function isSameDay(a: Date, b: Date) { return dateKey(a) === dateKey(b); }
-function toLocal(iso: string) {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-function getEventsForDay(events: CalEvent[], day: Date): CalEvent[] {
-  return events.filter(e => {
-    const s = new Date(e.start);
-    if (isSameDay(s, day)) return true;
-    if (e.recurrence === "daily") return s <= day;
-    if (e.recurrence === "weekly") return s.getDay() === day.getDay() && s <= day;
-    return false;
-  });
+const CELL_H = 64; // px per hour
+
+function pad(n: number) { return n.toString().padStart(2, "0"); }
+function fmt(d: Date) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-// ── Google-style event modal ──────────────────────────────────────────────────
-function EventModal({ event, defaultDate, onSave, onDelete, onClose }: {
-  event?: CalEvent; defaultDate?: Date;
-  onSave: (e: CalEvent) => void; onDelete?: (id: string) => void; onClose: () => void;
+// ─── Event Modal ──────────────────────────────────────────────────────────────
+function EventModal({
+  event, defaultDate, onSave, onDelete, onClose,
+}: {
+  event?: CalEvent;
+  defaultDate?: Date;
+  onSave: (ev: CalEvent) => void;
+  onDelete?: (id: string) => void;
+  onClose: () => void;
 }) {
-  const now = defaultDate || new Date();
+  const d0 = event ? new Date(event.start) : (defaultDate || new Date());
+  const d1 = event ? new Date(event.end) : new Date(d0.getTime() + 60 * 60 * 1000);
+
   const [title, setTitle] = useState(event?.title || "");
   const [description, setDescription] = useState(event?.description || "");
+  const [start, setStart] = useState(fmt(d0));
+  const [end, setEnd] = useState(fmt(d1));
   const [color, setColor] = useState(event?.color || EVENT_COLORS[0]);
   const [recurrence, setRecurrence] = useState<CalEvent["recurrence"]>(event?.recurrence || "none");
-  const [startVal, setStartVal] = useState(event ? toLocal(event.start) : `${dateKey(now)}T${pad(now.getHours())}:00`);
-  const [endVal, setEndVal] = useState(event ? toLocal(event.end) : `${dateKey(now)}T${pad(now.getHours()+1)}:00`);
+  const [tags, setTags] = useState<string[]>(event?.tags || []);
+  const [tagInput, setTagInput] = useState("");
+
+  const addTag = () => {
+    const t = tagInput.trim().toLowerCase().replace(/,/g, "");
+    if (t && !tags.includes(t)) setTags(p => [...p, t]);
+    setTagInput("");
+  };
 
   const handleSave = () => {
     if (!title.trim()) return;
-    onSave({ id: event?.id || Date.now().toString(), title: title.trim(), description, start: new Date(startVal).toISOString(), end: new Date(endVal).toISOString(), color, recurrence });
+    onSave({
+      id: event?.id || Date.now().toString(),
+      title: title.trim(),
+      description: description.trim() || undefined,
+      start: new Date(start).toISOString(),
+      end: new Date(end).toISOString(),
+      color,
+      recurrence,
+      tags: tags.length ? tags : undefined,
+    });
   };
 
   return (
-    <motion.div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-      <motion.div className="bg-background border border-border rounded-2xl shadow-2xl w-full max-w-md" initial={{ scale: 0.95, y: 16 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 16 }} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-end px-4 pt-3 pb-1">
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8 rounded-full"><X className="h-4 w-4" /></Button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-foreground/20 backdrop-blur-sm" onClick={onClose} />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 10 }}
+        className="relative bg-card border border-border rounded-2xl shadow-xl w-full max-w-md p-5 z-10"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-base font-semibold text-foreground">
+            {event ? "Edit Event" : "New Event"}
+          </h3>
+          <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <div className="px-6 pb-6 space-y-4">
-          <input
-            value={title} onChange={e => setTitle(e.target.value)}
-            placeholder="Add title"
-            className="w-full text-xl font-normal border-0 border-b-2 border-primary pb-1 outline-none bg-transparent text-foreground placeholder:text-muted-foreground/50"
+
+        <div className="space-y-3">
+          <Input
             autoFocus
+            placeholder="Event title"
+            value={title}
+            onChange={e => setTitle(e.target.value)}
             onKeyDown={e => e.key === "Enter" && handleSave()}
-            data-testid="input-event-title"
+            className="text-sm font-medium"
           />
-          <div className="flex gap-1 border-b border-border pb-1">
-            <button className="px-3 py-1.5 text-sm text-primary border-b-2 border-primary font-medium -mb-px">Event</button>
-            <button className="px-3 py-1.5 text-sm text-muted-foreground">Task</button>
-          </div>
-          <div className="flex items-start gap-3">
-            <Clock className="h-4 w-4 text-muted-foreground mt-2.5 flex-shrink-0" />
-            <div className="flex-1 space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <Input type="datetime-local" value={startVal} onChange={e => setStartVal(e.target.value)} className="text-xs" style={{ colorScheme: "inherit" }} data-testid="input-event-start" />
-                <Input type="datetime-local" value={endVal} onChange={e => setEndVal(e.target.value)} className="text-xs" style={{ colorScheme: "inherit" }} data-testid="input-event-end" />
-              </div>
-              <div className="flex gap-1.5 flex-wrap">
-                {(["none","daily","weekly"] as const).map(r => (
-                  <button key={r} className={`px-2.5 py-1 rounded-full text-xs transition-colors ${recurrence === r ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/70"}`} onClick={() => setRecurrence(r)} data-testid={`recurrence-${r}`}>
-                    {r === "none" ? "Does not repeat" : r === "daily" ? "Every day" : "Every week"}
-                  </button>
-                ))}
-              </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Start</p>
+              <input
+                type="datetime-local"
+                value={start}
+                onChange={e => setStart(e.target.value)}
+                className="w-full text-xs px-2 py-1.5 rounded-lg bg-muted border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">End</p>
+              <input
+                type="datetime-local"
+                value={end}
+                onChange={e => setEnd(e.target.value)}
+                className="w-full text-xs px-2 py-1.5 rounded-lg bg-muted border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+              />
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <AlignLeft className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-            <Input value={description} onChange={e => setDescription(e.target.value)} placeholder="Add description" className="border-0 border-b border-border rounded-none px-0 focus-visible:ring-0 bg-transparent text-sm" data-testid="input-event-desc" />
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
-            <div className="flex gap-2">
+
+          <textarea
+            placeholder="Description (optional)"
+            value={description}
+            onChange={e => setDescription(e.target.value)}
+            rows={2}
+            className="w-full text-xs px-3 py-2 rounded-lg bg-muted border border-border text-foreground placeholder:text-muted-foreground resize-none focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+
+          {/* Color */}
+          <div>
+            <p className="text-xs text-muted-foreground mb-2">Color</p>
+            <div className="flex gap-1.5 flex-wrap">
               {EVENT_COLORS.map(c => (
-                <button key={c} className={`w-6 h-6 rounded-full border-2 transition-all ${color === c ? "border-foreground scale-110" : "border-transparent hover:scale-105"}`} style={{ backgroundColor: c }} onClick={() => setColor(c)} data-testid={`color-option-${c.replace("#","")}`} />
+                <button
+                  key={c}
+                  className={`w-6 h-6 rounded-full transition-all ${color === c ? "ring-2 ring-offset-2 ring-primary scale-110" : "hover:scale-110"}`}
+                  style={{ backgroundColor: c }}
+                  onClick={() => setColor(c)}
+                />
               ))}
             </div>
           </div>
-          <div className="flex items-center gap-2 pt-2">
+
+          {/* Tags */}
+          <div>
+            <p className="text-xs text-muted-foreground mb-2">Tags</p>
+            <div className="flex flex-wrap gap-1 mb-2">
+              {tags.map(t => (
+                <span key={t} className="flex items-center gap-1 px-2 py-0.5 bg-primary/15 text-primary text-xs rounded-full border border-primary/25">
+                  #{t}
+                  <button onClick={() => setTags(p => p.filter(x => x !== t))} className="hover:text-destructive transition-colors">
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                size={1}
+                placeholder="Add tag — press Enter"
+                value={tagInput}
+                onChange={e => setTagInput(e.target.value)}
+                onKeyDown={e => (e.key === "Enter" || e.key === ",") && (e.preventDefault(), addTag())}
+                className="text-xs h-8"
+              />
+              <Button size="sm" variant="outline" className="h-8 text-xs shrink-0" onClick={addTag}>Add</Button>
+            </div>
+          </div>
+
+          {/* Recurrence */}
+          <div className="flex items-center gap-2">
+            <Repeat className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <select
+              value={recurrence}
+              onChange={e => setRecurrence(e.target.value as CalEvent["recurrence"])}
+              className="text-xs flex-1 px-2 py-1.5 rounded-lg bg-muted border border-border text-foreground focus:outline-none"
+            >
+              <option value="none">No repeat</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between mt-5">
+          <div>
             {event && onDelete && (
-              <Button variant="ghost" size="icon" className="text-destructive hover:bg-destructive/10" onClick={() => { onDelete(event.id); onClose(); }} data-testid="button-delete-event"><Trash2 className="h-4 w-4" /></Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => { onDelete(event.id); onClose(); }}
+              >
+                Delete
+              </Button>
             )}
-            <div className="flex-1" />
-            <Button variant="ghost" onClick={onClose} className="text-primary">Cancel</Button>
-            <Button onClick={handleSave} className="rounded-full px-6" data-testid="button-save-event">Save</Button>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onClose}>Cancel</Button>
+            <Button size="sm" className="h-8 text-xs" onClick={handleSave}>
+              {event ? "Save" : "Create"}
+            </Button>
           </div>
         </div>
       </motion.div>
-    </motion.div>
+    </div>
   );
 }
 
-// ── Left-panel mini calendar ──────────────────────────────────────────────────
-function SidebarMiniCal({ currentDate, onDateSelect }: { currentDate: Date; onDateSelect: (d: Date) => void }) {
-  const [dy, setDy] = useState(currentDate.getFullYear());
-  const [dm, setDm] = useState(currentDate.getMonth());
+// ─── Mini Calendar ────────────────────────────────────────────────────────────
+function MiniCalendar({ currentDate, onDateClick }: { currentDate: Date; onDateClick: (d: Date) => void }) {
+  const [miniMonth, setMiniMonth] = useState(
+    new Date(currentDate.getFullYear(), currentDate.getMonth(), 1)
+  );
+
+  const firstDay = new Date(miniMonth.getFullYear(), miniMonth.getMonth(), 1);
+  const lastDay = new Date(miniMonth.getFullYear(), miniMonth.getMonth() + 1, 0);
+  const startPad = firstDay.getDay();
+  const cells: (Date | null)[] = [];
+  for (let i = 0; i < startPad; i++) cells.push(null);
+  for (let d = 1; d <= lastDay.getDate(); d++)
+    cells.push(new Date(miniMonth.getFullYear(), miniMonth.getMonth(), d));
+
   const today = new Date();
-  const first = new Date(dy, dm, 1).getDay();
-  const days = new Date(dy, dm + 1, 0).getDate();
-  const cells: (number | null)[] = Array(first).fill(null);
-  for (let d = 1; d <= days; d++) cells.push(d);
-  while (cells.length % 7 !== 0) cells.push(null);
-  const prev = () => { if (dm === 0) { setDm(11); setDy(y => y-1); } else setDm(m => m-1); };
-  const next = () => { if (dm === 11) { setDm(0); setDy(y => y+1); } else setDm(m => m+1); };
+  const isToday = (d: Date) => d.toDateString() === today.toDateString();
+  const isSel = (d: Date) =>
+    d.getDate() === currentDate.getDate() &&
+    d.getMonth() === currentDate.getMonth() &&
+    d.getFullYear() === currentDate.getFullYear();
 
   return (
-    <div className="px-3 pb-4">
-      <div className="flex items-center justify-between mb-1 px-1">
-        <span className="text-sm font-medium text-foreground">{MONTHS[dm].slice(0,3)} {dy}</span>
-        <div className="flex">
-          <button onClick={prev} className="p-1 rounded-full hover:bg-accent"><ChevronLeft className="h-3.5 w-3.5 text-muted-foreground" /></button>
-          <button onClick={next} className="p-1 rounded-full hover:bg-accent"><ChevronRight className="h-3.5 w-3.5 text-muted-foreground" /></button>
+    <div className="px-3 py-2">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-semibold text-foreground">
+          {miniMonth.toLocaleDateString("en-US", { month: "short", year: "numeric" })}
+        </span>
+        <div className="flex gap-0.5">
+          <button
+            onClick={() => setMiniMonth(m => new Date(m.getFullYear(), m.getMonth() - 1, 1))}
+            className="p-0.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ChevronLeft className="h-3 w-3" />
+          </button>
+          <button
+            onClick={() => setMiniMonth(m => new Date(m.getFullYear(), m.getMonth() + 1, 1))}
+            className="p-0.5 hover:bg-muted rounded text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ChevronRight className="h-3 w-3" />
+          </button>
         </div>
       </div>
-      <div className="grid grid-cols-7 mb-0.5">
-        {["S","M","T","W","T","F","S"].map((d,i) => <div key={i} className="text-center text-[10px] text-muted-foreground font-medium py-0.5">{d}</div>)}
-      </div>
-      <div className="grid grid-cols-7">
-        {cells.map((day, i) => {
-          if (!day) return <div key={i} className="h-7" />;
-          const date = new Date(dy, dm, day);
-          const isToday = isSameDay(date, today);
-          const isSel = isSameDay(date, currentDate);
-          return (
-            <button key={i} onClick={() => onDateSelect(date)} className={`h-7 w-7 mx-auto text-[11px] rounded-full flex items-center justify-center transition-colors font-medium ${isToday ? "bg-primary text-primary-foreground" : isSel ? "bg-accent text-accent-foreground font-bold" : "text-foreground hover:bg-accent"}`}>
-              {day}
+      <div className="grid grid-cols-7 gap-y-0.5">
+        {["S","M","T","W","T","F","S"].map((d, i) => (
+          <div key={i} className="text-center text-[9px] font-medium text-muted-foreground py-0.5">{d}</div>
+        ))}
+        {cells.map((d, i) =>
+          d ? (
+            <button
+              key={i}
+              onClick={() => onDateClick(d)}
+              className={`text-[10px] w-6 h-6 mx-auto rounded-full flex items-center justify-center transition-all font-medium
+                ${isSel(d) ? "bg-primary text-primary-foreground" : isToday(d) ? "bg-primary/20 text-primary font-bold" : "text-foreground hover:bg-muted"}`}
+            >
+              {d.getDate()}
             </button>
-          );
-        })}
+          ) : <div key={i} />
+        )}
       </div>
     </div>
   );
 }
 
-// ── Month view ─────────────────────────────────────────────────────────────────
-function MonthView({ date, events, onDayClick, onEventClick }: { date: Date; events: CalEvent[]; onDayClick: (d: Date) => void; onEventClick: (e: CalEvent) => void }) {
-  const first = new Date(date.getFullYear(), date.getMonth(), 1);
-  const last = new Date(date.getFullYear(), date.getMonth() + 1, 0);
-  const pad2 = first.getDay();
-  const cells: (Date | null)[] = [];
-  for (let i = pad2 - 1; i >= 0; i--) { const d = new Date(first); d.setDate(-i); cells.push(d); }
-  for (let d = 1; d <= last.getDate(); d++) cells.push(new Date(date.getFullYear(), date.getMonth(), d));
-  while (cells.length % 7 !== 0) { const d = new Date(last); d.setDate(d.getDate() + cells.length - last.getDate() - pad2 + 1); cells.push(d); }
+// ─── Month View ───────────────────────────────────────────────────────────────
+function MonthView({
+  date, events, onDayClick, onEventClick,
+}: {
+  date: Date;
+  events: CalEvent[];
+  onDayClick: (d: Date) => void;
+  onEventClick: (ev: CalEvent) => void;
+}) {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const firstDay = new Date(year, month, 1);
+  const startPad = firstDay.getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
   const today = new Date();
-  const inMonth = (d: Date) => d.getMonth() === date.getMonth() && d.getFullYear() === date.getFullYear();
+
+  const cells: Date[] = [];
+  for (let i = startPad - 1; i >= 0; i--)
+    cells.push(new Date(year, month, -i));
+  for (let d = 1; d <= daysInMonth; d++)
+    cells.push(new Date(year, month, d));
+  while (cells.length % 7 !== 0) {
+    const last = cells[cells.length - 1];
+    cells.push(new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1));
+  }
+
+  const isToday = (d: Date) => d.toDateString() === today.toDateString();
+  const isCurMonth = (d: Date) => d.getMonth() === month;
+
+  const eventsForDay = (d: Date) => {
+    const dS = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const dE = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
+    return events.filter(ev => new Date(ev.start) <= dE && new Date(ev.end) >= dS);
+  };
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="grid grid-cols-7 border-b border-border">
-        {DAYS.map(d => <div key={d} className="py-2 text-center text-xs font-medium text-muted-foreground uppercase tracking-wide">{d}</div>)}
+    <div className="flex-1 overflow-auto">
+      <div className="grid grid-cols-7 border-b border-border sticky top-0 bg-background z-10">
+        {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d => (
+          <div key={d} className="py-2 text-center text-xs font-medium text-muted-foreground">{d}</div>
+        ))}
       </div>
-      <div className="flex-1 grid grid-cols-7 overflow-hidden" style={{ gridTemplateRows: `repeat(${cells.length/7}, 1fr)` }}>
+      <div className="grid grid-cols-7" style={{ gridAutoRows: "minmax(100px, 1fr)" }}>
         {cells.map((day, i) => {
-          if (!day) return <div key={i} className="border-b border-r border-border" />;
-          const evs = getEventsForDay(events, day);
-          const isToday = isSameDay(day, today);
-          const cur = inMonth(day);
+          const dayEvents = eventsForDay(day);
           return (
-            <div key={i} className={`border-b border-r border-border p-1 cursor-pointer hover:bg-accent/40 transition-colors overflow-hidden ${!cur ? "bg-muted/20" : ""}`} onClick={() => cur && onDayClick(day)} data-testid={cur ? `calendar-day-${dateKey(day)}` : undefined}>
-              <div className={`w-7 h-7 flex items-center justify-center rounded-full text-sm font-medium mb-0.5 ${isToday ? "bg-primary text-primary-foreground font-bold" : cur ? "text-foreground" : "text-muted-foreground/30"}`}>
+            <div
+              key={i}
+              className={`border-b border-r border-border p-1 cursor-pointer hover:bg-primary/5 transition-colors
+                ${!isCurMonth(day) ? "bg-muted/30" : ""}`}
+              onClick={() => onDayClick(day)}
+            >
+              <div className={`text-xs font-medium w-6 h-6 flex items-center justify-center rounded-full mb-1
+                ${isToday(day) ? "bg-primary text-primary-foreground" : isCurMonth(day) ? "text-foreground" : "text-muted-foreground"}`}>
                 {day.getDate()}
               </div>
               <div className="space-y-0.5">
-                {evs.slice(0,3).map(ev => (
-                  <div key={ev.id} className="text-[10px] font-medium px-1.5 py-0.5 rounded-sm truncate text-white cursor-pointer hover:opacity-80" style={{ backgroundColor: ev.color }} onClick={e => { e.stopPropagation(); onEventClick(ev); }} data-testid={`event-chip-${ev.id}`}>{ev.title}</div>
+                {dayEvents.slice(0, 3).map(ev => (
+                  <div
+                    key={ev.id}
+                    className="text-[10px] px-1.5 py-0.5 rounded font-medium truncate cursor-pointer hover:opacity-80 transition-opacity text-white"
+                    style={{ backgroundColor: ev.color }}
+                    onClick={e => { e.stopPropagation(); onEventClick(ev); }}
+                  >
+                    {ev.title}
+                  </div>
                 ))}
-                {evs.length > 3 && <div className="text-[10px] text-muted-foreground px-1.5 font-medium">+{evs.length-3} more</div>}
+                {dayEvents.length > 3 && (
+                  <div className="text-[10px] text-muted-foreground px-1">+{dayEvents.length - 3} more</div>
+                )}
               </div>
             </div>
           );
@@ -201,209 +352,453 @@ function MonthView({ date, events, onDayClick, onEventClick }: { date: Date; eve
   );
 }
 
-// ── Week view ─────────────────────────────────────────────────────────────────
-function WeekView({ date, events, onSlotClick, onEventClick }: { date: Date; events: CalEvent[]; onSlotClick: (d: Date) => void; onEventClick: (e: CalEvent) => void }) {
+// ─── Week View ────────────────────────────────────────────────────────────────
+function WeekView({
+  date, events, onSlotClick, onEventClick, onEventUpdate,
+}: {
+  date: Date;
+  events: CalEvent[];
+  onSlotClick: (d: Date) => void;
+  onEventClick: (ev: CalEvent) => void;
+  onEventUpdate: (ev: CalEvent) => void;
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const s = new Date(date); s.setDate(date.getDate() - date.getDay());
-  const weekDays = Array.from({ length: 7 }, (_, i) => { const d = new Date(s); d.setDate(s.getDate()+i); return d; });
-  const today = new Date();
-  const now = new Date();
-  const nowPct = (now.getHours()*60 + now.getMinutes()) / (24*60);
-  const isThisWeek = weekDays.some(d => isSameDay(d, today));
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = Math.max(0, nowPct * CELL_H * 24 - 120);
-    }
-  }, []);
+  const [dragOffsetHour, setDragOffsetHour] = useState(0);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  const [resizingId, setResizingId] = useState<string | null>(null);
+  const [resizeEndY, setResizeEndY] = useState(0);
+
+  const weekStart = new Date(date);
+  weekStart.setDate(date.getDate() - date.getDay());
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(weekStart);
+    d.setDate(weekStart.getDate() + i);
+    return d;
+  });
+
+  const hours = Array.from({ length: 24 }, (_, i) => i);
+  const today = new Date();
+  const nowHour = today.getHours() + today.getMinutes() / 60;
+  const isToday = (d: Date) => d.toDateString() === today.toDateString();
+
+  // Scroll to 7am on first render
+  const didScroll = useRef(false);
+  if (!didScroll.current && scrollRef.current) {
+    scrollRef.current.scrollTop = 7 * CELL_H;
+    didScroll.current = true;
+  }
+
+  const eventsForDay = (d: Date) => {
+    const dS = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const dE = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
+    return events.filter(ev => new Date(ev.start) <= dE && new Date(ev.end) >= dS);
+  };
+
+  const resizingEvent = resizingId ? events.find(e => e.id === resizingId) : null;
+  const ghostEndHour = resizingEvent
+    ? Math.max(
+        new Date(resizingEvent.start).getHours() + new Date(resizingEvent.start).getMinutes() / 60 + 0.25,
+        Math.min(24, resizeEndY / CELL_H)
+      )
+    : 0;
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      {/* Day header */}
-      <div className="grid border-b border-border flex-shrink-0" style={{ gridTemplateColumns: `52px repeat(7, 1fr)` }}>
-        <div className="py-2 text-[9px] text-muted-foreground border-r border-border flex items-end justify-center pb-3">UTC+5:30</div>
-        {weekDays.map((d, i) => (
-          <div key={i} className="py-2 text-center border-r border-border">
-            <div className="text-xs text-muted-foreground uppercase tracking-wide font-medium">{DAYS[d.getDay()]}</div>
-            <div className={`text-2xl font-normal mx-auto w-10 h-10 flex items-center justify-center rounded-full mt-0.5 ${isSameDay(d, today) ? "bg-primary text-primary-foreground font-bold" : "text-foreground"}`}>
+    <div className="flex-1 overflow-hidden flex flex-col min-h-0">
+      {/* Day header row */}
+      <div className="flex border-b border-border shrink-0 bg-background z-20">
+        <div className="w-12 shrink-0" />
+        {days.map((d, i) => (
+          <div key={i} className="flex-1 py-2 text-center">
+            <p className="text-xs text-muted-foreground">{d.toLocaleDateString("en-US", { weekday: "short" })}</p>
+            <div className={`text-lg font-bold mx-auto w-9 h-9 flex items-center justify-center rounded-full transition-colors
+              ${isToday(d) ? "bg-primary text-primary-foreground" : "text-foreground"}`}>
               {d.getDate()}
             </div>
           </div>
         ))}
       </div>
 
-      {/* Time grid */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto">
-        <div className="relative" style={{ height: `${24 * CELL_H}px` }}>
-          {/* Hour lines */}
-          {HOURS.map(hour => (
-            <div key={hour} className="absolute left-0 right-0 flex items-start border-b border-border/40 pointer-events-none" style={{ top: `${hour * CELL_H}px`, height: `${CELL_H}px` }}>
-              <div className="w-[52px] flex-shrink-0 text-[10px] text-muted-foreground text-right pr-2 -mt-2 select-none">
-                {hour === 0 ? "" : `${hour > 12 ? hour - 12 : hour} ${hour >= 12 ? "PM" : "AM"}`}
+      {/* Scrollable grid */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden">
+        <div className="flex relative" style={{ height: `${24 * CELL_H}px` }}>
+          {/* Time labels */}
+          <div className="w-12 shrink-0 relative">
+            {hours.map(h => (
+              <div key={h} className="absolute right-2 text-[10px] text-muted-foreground" style={{ top: h * CELL_H - 7 }}>
+                {h === 0 ? "" : `${h > 12 ? h - 12 : h}${h >= 12 ? "pm" : "am"}`}
               </div>
-              <div className="flex-1 border-l border-border" />
-            </div>
-          ))}
+            ))}
+          </div>
 
-          {/* Clickable cells */}
-          {weekDays.map((day, di) => (
-            HOURS.map(hour => (
-              <div
-                key={`${hour}-${di}`}
-                className="absolute cursor-pointer hover:bg-primary/5 transition-colors"
-                style={{ top: `${hour * CELL_H}px`, height: `${CELL_H}px`, left: `calc(52px + ${di} * ((100% - 52px) / 7))`, width: `calc((100% - 52px) / 7)` }}
-                onClick={() => { const d = new Date(day); d.setHours(hour,0,0,0); onSlotClick(d); }}
-                data-testid={hour === 0 ? `week-slot-${dateKey(day)}` : undefined}
-              />
-            ))
-          ))}
-
-          {/* Events */}
-          {weekDays.map((day, di) => {
-            const dayEvs = getEventsForDay(events, day);
-            return dayEvs.map(ev => {
-              const sh = new Date(ev.start).getHours();
-              const sm = new Date(ev.start).getMinutes();
-              const eh = new Date(ev.end).getHours();
-              const em = new Date(ev.end).getMinutes();
-              const top = (sh + sm/60) * CELL_H;
-              const height = Math.max(((eh + em/60) - (sh + sm/60)) * CELL_H, 24);
-              return (
+          {/* Day columns */}
+          {days.map((day, dayIdx) => (
+            <div key={dayIdx} className="flex-1 border-l border-border relative">
+              {/* Hour slots (drop targets + click) */}
+              {hours.map(h => (
                 <div
-                  key={ev.id}
-                  className="absolute rounded text-[10px] font-semibold px-1.5 py-1 cursor-pointer hover:opacity-90 text-white overflow-hidden z-10 shadow-sm"
-                  style={{ top, height, backgroundColor: ev.color, left: `calc(54px + ${di} * ((100% - 52px) / 7) + 1px)`, width: `calc((100% - 52px) / 7 - 4px)` }}
-                  onClick={e => { e.stopPropagation(); onEventClick(ev); }}
-                  data-testid={`week-event-${ev.id}`}
-                >
-                  {ev.title}
-                  <div className="text-[9px] font-normal opacity-80">{pad(sh)}:{pad(sm)} – {pad(eh)}:{pad(em)}</div>
-                </div>
-              );
-            });
-          })}
+                  key={h}
+                  className="absolute left-0 right-0 border-b border-border/40 hover:bg-primary/5 cursor-pointer transition-colors"
+                  style={{ top: h * CELL_H, height: CELL_H }}
+                  onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }}
+                  onDrop={e => {
+                    e.preventDefault();
+                    const eventId = e.dataTransfer.getData("text/plain");
+                    const ev = events.find(ev => ev.id === eventId);
+                    if (!ev) return;
+                    const newStart = new Date(day);
+                    const targetHour = Math.max(0, Math.min(23, Math.floor(h - dragOffsetHour)));
+                    newStart.setHours(targetHour, 0, 0, 0);
+                    const duration = new Date(ev.end).getTime() - new Date(ev.start).getTime();
+                    const newEnd = new Date(newStart.getTime() + duration);
+                    onEventUpdate({ ...ev, start: newStart.toISOString(), end: newEnd.toISOString() });
+                    setDraggingId(null);
+                  }}
+                  onClick={() => {
+                    const d = new Date(day);
+                    d.setHours(h, 0, 0, 0);
+                    onSlotClick(d);
+                  }}
+                />
+              ))}
 
-          {/* Current time line */}
-          {isThisWeek && (
-            <div className="absolute left-0 right-0 flex items-center z-20 pointer-events-none" style={{ top: `${nowPct * 24 * CELL_H}px` }}>
-              <div className="w-[52px] flex justify-end pr-1.5 flex-shrink-0">
-                <div className="w-2.5 h-2.5 rounded-full bg-red-500" />
-              </div>
-              <div className="flex-1 h-px bg-red-500" />
+              {/* Events */}
+              {eventsForDay(day).map(ev => {
+                const evStart = new Date(ev.start);
+                const evEnd = new Date(ev.end);
+                const startH = evStart.getHours() + evStart.getMinutes() / 60;
+                const isResizingThis = resizingId === ev.id;
+                const endH = isResizingThis ? ghostEndHour : (evEnd.getHours() + evEnd.getMinutes() / 60);
+                const top = startH * CELL_H;
+                const height = Math.max(CELL_H * 0.4, (endH - startH) * CELL_H);
+
+                return (
+                  <div
+                    key={ev.id}
+                    draggable={!resizingId}
+                    onDragStart={e => {
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      const offH = (e.clientY - rect.top) / CELL_H;
+                      setDragOffsetHour(Math.max(0, Math.min(offH, endH - startH - 0.25)));
+                      setDraggingId(ev.id);
+                      e.dataTransfer.setData("text/plain", ev.id);
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragEnd={() => setDraggingId(null)}
+                    className={`absolute left-0.5 right-0.5 rounded-lg overflow-hidden group select-none transition-opacity z-10
+                      ${draggingId === ev.id ? "opacity-40 cursor-grabbing" : "opacity-100 cursor-grab"}`}
+                    style={{ top, height, backgroundColor: ev.color, minHeight: 20 }}
+                    onClick={e => { e.stopPropagation(); onEventClick(ev); }}
+                  >
+                    <div className="p-1 h-full flex flex-col overflow-hidden pointer-events-none">
+                      <p className="text-[10px] font-semibold text-white leading-tight truncate">{ev.title}</p>
+                      {height > 38 && (
+                        <p className="text-[9px] text-white/80 leading-tight mt-0.5">
+                          {evStart.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                        </p>
+                      )}
+                      {ev.tags && height > 52 && (
+                        <div className="flex flex-wrap gap-0.5 mt-0.5">
+                          {ev.tags.slice(0, 2).map(t => (
+                            <span key={t} className="text-[8px] bg-white/25 text-white px-1 rounded-full">#{t}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Resize handle */}
+                    <div
+                      className="absolute bottom-0 left-0 right-0 h-3 opacity-0 group-hover:opacity-100 transition-opacity cursor-s-resize flex items-center justify-center bg-black/20 rounded-b-lg"
+                      onPointerDown={e => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        setResizingId(ev.id);
+                        const endHour = evEnd.getHours() + evEnd.getMinutes() / 60;
+                        setResizeEndY(endHour * CELL_H);
+                      }}
+                      onPointerMove={e => {
+                        if (!scrollRef.current) return;
+                        const containerRect = scrollRef.current.getBoundingClientRect();
+                        const scrollTop = scrollRef.current.scrollTop;
+                        const relY = e.clientY - containerRect.top + scrollTop;
+                        setResizeEndY(Math.max(0, relY));
+                      }}
+                      onPointerUp={e => {
+                        const endH2 = Math.max(startH + 0.25, Math.min(24, resizeEndY / CELL_H));
+                        const newEnd = new Date(evStart);
+                        newEnd.setHours(Math.floor(endH2), Math.round((endH2 % 1) * 60), 0, 0);
+                        onEventUpdate({ ...ev, end: newEnd.toISOString() });
+                        setResizingId(null);
+                        e.currentTarget.releasePointerCapture(e.pointerId);
+                      }}
+                    >
+                      <div className="w-8 h-0.5 bg-white/50 rounded-full" />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Current time indicator */}
+              {isToday(day) && (
+                <div className="absolute left-0 right-0 z-20 flex items-center pointer-events-none" style={{ top: nowHour * CELL_H }}>
+                  <div className="w-2 h-2 rounded-full bg-red-500 -ml-1 shrink-0" />
+                  <div className="flex-1 h-px bg-red-500" />
+                </div>
+              )}
             </div>
-          )}
+          ))}
         </div>
       </div>
     </div>
   );
 }
 
-// ── Main page ──────────────────────────────────────────────────────────────────
+// ─── CalendarPage ─────────────────────────────────────────────────────────────
 export default function CalendarPage() {
-  const [events, setEvents] = useLocalStorage<CalEvent[]>("events", []);
+  const [events, setEvents] = useLocalStorage<CalEvent[]>("jee_cal_events", []);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [view, setView] = useState<"month" | "week">("week");
   const [modal, setModal] = useState<{ event?: CalEvent; defaultDate?: Date } | null>(null);
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showSearch, setShowSearch] = useState(false);
 
-  useEffect(() => {
-    if (!("Notification" in window)) return;
-    if (Notification.permission === "default") Notification.requestPermission();
-    const iv = setInterval(() => {
-      const now = new Date();
-      events.forEach(ev => {
-        const diff = (new Date(ev.start).getTime() - now.getTime()) / 60000;
-        if (diff > 14.9 && diff <= 15.1) new Notification(`Upcoming: ${ev.title}`, { body: "Starts in 15 min" });
-        if (diff > -0.1 && diff < 0.1) new Notification(`Now: ${ev.title}`, { body: ev.description || "Starting now" });
-      });
-    }, 30000);
-    return () => clearInterval(iv);
+  const allTags = useMemo(() => {
+    const s = new Set<string>();
+    events.forEach(e => e.tags?.forEach(t => s.add(t)));
+    return Array.from(s).sort();
   }, [events]);
 
+  const filteredEvents = useMemo(() => {
+    return events.filter(ev => {
+      if (activeTag && !(ev.tags || []).includes(activeTag)) return false;
+      if (!searchQuery) return true;
+      const q = searchQuery.toLowerCase();
+      return (
+        ev.title.toLowerCase().includes(q) ||
+        ev.description?.toLowerCase().includes(q) ||
+        new Date(ev.start).toDateString().toLowerCase().includes(q) ||
+        new Date(ev.start).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }).toLowerCase().includes(q) ||
+        (ev.tags || []).some(t => t.toLowerCase().includes(q))
+      );
+    });
+  }, [events, activeTag, searchQuery]);
+
   const saveEvent = (ev: CalEvent) => {
-    setEvents(prev => { const ex = prev.find(e => e.id === ev.id); return ex ? prev.map(e => e.id === ev.id ? ev : e) : [...prev, ev]; });
+    setEvents(prev => {
+      const exists = prev.find(e => e.id === ev.id);
+      return exists ? prev.map(e => e.id === ev.id ? ev : e) : [...prev, ev];
+    });
     setModal(null);
   };
-  const deleteEvent = (id: string) => { setEvents(prev => prev.filter(e => e.id !== id)); setModal(null); };
-  const navigate = (dir: -1 | 1) => setCurrentDate(prev => { const d = new Date(prev); if (view === "month") d.setMonth(d.getMonth()+dir); else d.setDate(d.getDate()+7*dir); return d; });
 
-  const getTitle = () => {
-    if (view === "month") return `${MONTHS[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
-    const s = new Date(currentDate); s.setDate(s.getDate() - s.getDay());
-    const e = new Date(s); e.setDate(s.getDate() + 6);
-    return s.getMonth() === e.getMonth()
-      ? `${MONTHS[s.getMonth()]} ${s.getFullYear()}`
-      : `${MONTHS[s.getMonth()].slice(0,3)} – ${MONTHS[e.getMonth()].slice(0,3)} ${e.getFullYear()}`;
+  const deleteEvent = (id: string) => {
+    setEvents(prev => prev.filter(e => e.id !== id));
+    setModal(null);
   };
 
+  const updateEvent = (ev: CalEvent) => {
+    setEvents(prev => prev.map(e => e.id === ev.id ? ev : e));
+  };
+
+  const navigate = (dir: number) => {
+    setCurrentDate(d => {
+      const n = new Date(d);
+      if (view === "month") n.setMonth(d.getMonth() + dir);
+      else n.setDate(d.getDate() + dir * 7);
+      return n;
+    });
+  };
+
+  const headerTitle = view === "month"
+    ? currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    : (() => {
+        const ws = new Date(currentDate);
+        ws.setDate(currentDate.getDate() - currentDate.getDay());
+        const we = new Date(ws); we.setDate(ws.getDate() + 6);
+        return `${ws.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${we.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+      })();
+
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex h-full overflow-hidden bg-background">
-      <AnimatePresence>
-        {modal !== null && <EventModal event={modal.event} defaultDate={modal.defaultDate} onSave={saveEvent} onDelete={deleteEvent} onClose={() => setModal(null)} />}
-      </AnimatePresence>
-
-      {/* Left sidebar */}
-      <div className="w-56 flex-shrink-0 border-r border-border flex flex-col bg-background pt-4">
-        <div className="px-3 mb-4">
-          <button
-            onClick={() => setModal({ defaultDate: new Date() })}
-            className="flex items-center gap-2 pl-4 pr-6 py-3 rounded-2xl shadow-md bg-background border border-border text-foreground text-sm font-medium hover:shadow-lg transition-shadow"
-            data-testid="button-new-event"
-          >
-            <Plus className="h-5 w-5 text-muted-foreground" />
-            Create
-          </button>
-        </div>
-        <SidebarMiniCal currentDate={currentDate} onDateSelect={d => setCurrentDate(d)} />
-        <div className="px-4 mt-2">
-          <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wider">My calendars</p>
-          <div className="space-y-1.5">
-            {["JEE Prep","Study Goals","Exams"].map((name, i) => (
-              <div key={name} className="flex items-center gap-2.5">
-                <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: EVENT_COLORS[i] }} />
-                <span className="text-sm text-foreground">{name}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Main area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header — Google Calendar style */}
-        <div className="flex items-center gap-2 px-4 h-14 border-b border-border flex-shrink-0">
-          <Button variant="outline" size="sm" className="rounded-full px-4 text-sm" onClick={() => setCurrentDate(new Date())} data-testid="button-today">
-            Today
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -10 }}
+      className="flex h-full overflow-hidden bg-background"
+    >
+      {/* ── Left sidebar ── */}
+      <div className="w-52 shrink-0 border-r border-border flex flex-col bg-sidebar overflow-y-auto">
+        <div className="p-3 shrink-0">
+          <Button className="w-full gap-2 text-sm" onClick={() => setModal({ defaultDate: currentDate })}>
+            <Plus className="h-4 w-4" /> New Event
           </Button>
-          <button className="h-8 w-8 rounded-full flex items-center justify-center hover:bg-accent transition-colors" onClick={() => navigate(-1)} data-testid="button-prev-period">
-            <ChevronLeft className="h-5 w-5 text-foreground" />
-          </button>
-          <button className="h-8 w-8 rounded-full flex items-center justify-center hover:bg-accent transition-colors" onClick={() => navigate(1)} data-testid="button-next-period">
-            <ChevronRight className="h-5 w-5 text-foreground" />
-          </button>
-          <h1 className="text-xl font-normal text-foreground ml-1">{getTitle()}</h1>
+        </div>
 
-          <div className="ml-auto flex items-center gap-1">
-            <button className="h-9 w-9 rounded-full flex items-center justify-center hover:bg-accent transition-colors">
-              <Search className="h-5 w-5 text-muted-foreground" />
-            </button>
-            <button className="h-9 w-9 rounded-full flex items-center justify-center hover:bg-accent transition-colors">
-              <Settings className="h-5 w-5 text-muted-foreground" />
-            </button>
-            <div className="flex border border-border rounded-lg overflow-hidden ml-1">
-              {(["month","week"] as const).map(v => (
-                <button key={v} className={`px-3 py-1.5 text-sm capitalize transition-colors ${view === v ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:bg-accent"}`} onClick={() => setView(v)} data-testid={`view-${v}`}>
-                  {v === "month" ? "Month" : "Week"}
+        <MiniCalendar
+          currentDate={currentDate}
+          onDateClick={d => { setCurrentDate(d); setView("week"); }}
+        />
+
+        {/* Tag filters */}
+        {allTags.length > 0 && (
+          <div className="px-3 pb-3 shrink-0">
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+              <Tag className="h-2.5 w-2.5" /> Tags
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {allTags.map(tag => (
+                <button
+                  key={tag}
+                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+                  className={`text-[10px] px-2 py-0.5 rounded-full border transition-all font-medium
+                    ${activeTag === tag
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-transparent text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"}`}
+                >
+                  #{tag}
                 </button>
               ))}
             </div>
           </div>
+        )}
+
+        <div className="px-3 pb-3 shrink-0">
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">My Calendars</p>
+          {[
+            { name: "JEE Prep", color: "#3B82F6" },
+            { name: "Exams", color: "#EF4444" },
+            { name: "Personal", color: "#10B981" },
+          ].map(cal => (
+            <div key={cal.name} className="flex items-center gap-2 py-1">
+              <div className="w-3 h-3 rounded-sm shrink-0" style={{ backgroundColor: cal.color }} />
+              <span className="text-xs text-foreground">{cal.name}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Main area ── */}
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        {/* Header */}
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-border shrink-0 bg-background">
+          <Button variant="outline" size="sm" className="h-8 text-xs font-medium px-3 shrink-0" onClick={() => setCurrentDate(new Date())}>
+            Today
+          </Button>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate(-1)}>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate(1)}>
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+          <h2 className="text-sm font-semibold text-foreground flex-1 truncate">{headerTitle}</h2>
+
+          {/* Search */}
+          <div className="flex items-center gap-1 shrink-0">
+            <AnimatePresence>
+              {showSearch && (
+                <motion.div
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: 180, opacity: 1 }}
+                  exit={{ width: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <Input
+                    autoFocus
+                    placeholder="Search events, tags…"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    className="h-8 text-xs w-full"
+                    onKeyDown={e => e.key === "Escape" && (setShowSearch(false), setSearchQuery(""))}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <Button
+              variant={showSearch || searchQuery ? "default" : "ghost"}
+              size="icon"
+              className="h-8 w-8 shrink-0"
+              onClick={() => { setShowSearch(p => !p); if (showSearch) setSearchQuery(""); }}
+            >
+              <Search className="h-4 w-4" />
+            </Button>
+          </div>
+
+          {/* View switcher */}
+          <div className="flex bg-muted rounded-lg p-0.5 gap-0.5 shrink-0">
+            {(["month", "week"] as const).map(v => (
+              <Button
+                key={v}
+                variant={view === v ? "default" : "ghost"}
+                size="sm"
+                className={`h-7 px-3 text-xs capitalize transition-all ${view === v ? "" : "hover:bg-transparent text-muted-foreground"}`}
+                onClick={() => setView(v)}
+              >
+                {v}
+              </Button>
+            ))}
+          </div>
         </div>
 
-        {view === "month"
-          ? <MonthView date={currentDate} events={events} onDayClick={d => setModal({ defaultDate: d })} onEventClick={ev => setModal({ event: ev })} />
-          : <WeekView date={currentDate} events={events} onSlotClick={d => setModal({ defaultDate: d })} onEventClick={ev => setModal({ event: ev })} />
-        }
+        {/* Active filter bar */}
+        {(activeTag || searchQuery) && (
+          <div className="flex items-center gap-2 px-4 py-1.5 border-b border-border bg-primary/5 shrink-0">
+            {activeTag && (
+              <span className="flex items-center gap-1 text-xs bg-primary/15 text-primary border border-primary/20 px-2 py-0.5 rounded-full">
+                <Tag className="h-3 w-3" />#{activeTag}
+                <button onClick={() => setActiveTag(null)} className="hover:text-destructive ml-0.5">
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </span>
+            )}
+            {searchQuery && (
+              <span className="flex items-center gap-1 text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
+                <Search className="h-3 w-3" />"{searchQuery}"
+                <button onClick={() => setSearchQuery("")} className="hover:text-destructive ml-0.5">
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </span>
+            )}
+            <span className="text-xs text-muted-foreground ml-auto">
+              {filteredEvents.length} event{filteredEvents.length !== 1 ? "s" : ""}
+            </span>
+          </div>
+        )}
+
+        {/* Calendar view */}
+        {view === "month" ? (
+          <MonthView
+            date={currentDate}
+            events={filteredEvents}
+            onDayClick={d => setModal({ defaultDate: d })}
+            onEventClick={ev => setModal({ event: ev })}
+          />
+        ) : (
+          <WeekView
+            date={currentDate}
+            events={filteredEvents}
+            onSlotClick={d => setModal({ defaultDate: d })}
+            onEventClick={ev => setModal({ event: ev })}
+            onEventUpdate={updateEvent}
+          />
+        )}
       </div>
+
+      {/* Event Modal */}
+      <AnimatePresence>
+        {modal && (
+          <EventModal
+            event={modal.event}
+            defaultDate={modal.defaultDate}
+            onSave={saveEvent}
+            onDelete={deleteEvent}
+            onClose={() => setModal(null)}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
