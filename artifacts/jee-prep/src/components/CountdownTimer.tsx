@@ -9,7 +9,7 @@ import { motion, AnimatePresence } from "framer-motion";
 const FlipUnit = ({ value, label }: { value: number; label: string }) => (
   <div className="flex flex-col items-center mx-2">
     <div
-      className="relative w-16 h-20 bg-black rounded-lg flex items-center justify-center text-3xl font-bold text-white shadow-xl overflow-hidden border border-white/10"
+      className="relative w-16 h-20 bg-muted rounded-lg flex items-center justify-center text-3xl font-bold text-foreground shadow-sm overflow-hidden border border-border"
       style={{ perspective: "400px" }}
     >
       <AnimatePresence mode="popLayout">
@@ -25,7 +25,7 @@ const FlipUnit = ({ value, label }: { value: number; label: string }) => (
           {value.toString().padStart(2, "0")}
         </motion.div>
       </AnimatePresence>
-      <div className="absolute top-1/2 left-0 w-full h-px bg-white/10 pointer-events-none" />
+      <div className="absolute top-1/2 left-0 w-full h-px bg-border pointer-events-none" />
     </div>
     <span className="text-xs text-muted-foreground mt-2 font-medium tracking-wider uppercase">
       {label}
@@ -68,7 +68,7 @@ export function CountdownTimer() {
   };
 
   return (
-    <Card className="p-6 bg-card/50 backdrop-blur-sm border-white/5 relative overflow-hidden group">
+    <Card className="p-6 bg-card/50 backdrop-blur-sm border-border relative overflow-hidden group">
       <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
       <div className="flex justify-between items-center mb-6 relative z-10">
@@ -81,7 +81,7 @@ export function CountdownTimer() {
               type="datetime-local"
               value={editValue}
               onChange={(e) => setEditValue(e.target.value)}
-              className="h-8 text-xs bg-black/50 border-white/10"
+              className="h-8 text-xs bg-muted border-border"
               data-testid="input-target-date"
             />
             <Button
@@ -109,11 +109,11 @@ export function CountdownTimer() {
 
       <div className="flex justify-center relative z-10">
         <FlipUnit value={timeLeft.days} label="Days" />
-        <span className="text-4xl text-white/20 font-light mt-4">:</span>
+        <span className="text-4xl text-muted-foreground/40 font-light mt-4">:</span>
         <FlipUnit value={timeLeft.hours} label="Hours" />
-        <span className="text-4xl text-white/20 font-light mt-4">:</span>
+        <span className="text-4xl text-muted-foreground/40 font-light mt-4">:</span>
         <FlipUnit value={timeLeft.minutes} label="Minutes" />
-        <span className="text-4xl text-white/20 font-light mt-4">:</span>
+        <span className="text-4xl text-muted-foreground/40 font-light mt-4">:</span>
         <FlipUnit value={timeLeft.seconds} label="Seconds" />
       </div>
     </Card>
