@@ -10,7 +10,7 @@ import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/LoginPage";
 import { Sidebar } from "@/components/Sidebar";
 import HomePage from "@/pages/HomePage";
-import TagsPage from "@/pages/TagsPage";
+import CalendarPage from "@/pages/CalendarPage";
 import MusicPage from "@/pages/MusicPage";
 import PDFPage from "@/pages/PDFPage";
 import { MiniPlayer } from "@/components/MiniPlayer";
@@ -21,7 +21,7 @@ const queryClient = new QueryClient();
 
 const PAGE_LABELS: Record<string, string> = {
   "/": "Dashboard",
-  "/tags": "Tags",
+  "/calendar": "Calendar & Tags",
   "/music": "Focus Music",
   "/pdf": "PDF Viewer",
 };
@@ -74,7 +74,7 @@ function Router() {
     <ProtectedLayout>
       <Switch>
         <Route path="/" component={HomePage} />
-        <Route path="/tags" component={TagsPage} />
+        <Route path="/calendar" component={CalendarPage} />
         <Route path="/music" component={MusicPage} />
         <Route path="/pdf" component={PDFPage} />
         <Route component={NotFound} />

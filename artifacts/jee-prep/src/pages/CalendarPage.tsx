@@ -1,11 +1,12 @@
 import { useState, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { useTagsContext } from "@/context/TagsContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ChevronLeft, ChevronRight, Plus, X, Search, Tag,
-  Repeat,
+  Repeat, Pencil, Trash2, Check, Hash,
 } from "lucide-react";
 
 interface CalEvent {
@@ -21,6 +22,12 @@ interface CalEvent {
 
 const EVENT_COLORS = [
   "#3B82F6","#10B981","#F59E0B","#EF4444","#8B5CF6","#EC4899","#06B6D4","#F97316",
+];
+
+const PRESET_COLORS = [
+  "#ef4444", "#f97316", "#f59e0b", "#eab308",
+  "#22c55e", "#10b981", "#14b8a6", "#3b82f6",
+  "#6366f1", "#a855f7", "#ec4899", "#6b7280",
 ];
 
 const CELL_H = 64; // px per hour
@@ -555,6 +562,155 @@ function WeekView({
   );
 }
 
+// ─── Tag Editor (sidebar) ─────────────────────────────────────────────────────
+function TagEditorSection() {
+  const { tags, addTag, updateTag, deleteTag } = useTagsContext();
+  const [expanded, setExpanded] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newColor, setNewColor] = useState("#3b82f6");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editColor, setEditColor] = useState("");
+
+  const startAdd = () => {
+    if (!newName.trim()) return;
+    addTag(newName, newColor);
+    setNewName("");
+    setNewColor("#3b82f6");
+  };
+
+  const startEdit = (id: string, name: string, color: string) => {
+    setEditingId(id);
+    setEditName(name);
+    setEditColor(color);
+  };
+
+  const saveEdit = () => {
+    if (editName.trim()) updateTag(editingId!, editName, editColor);
+    setEditingId(null);
+  };
+
+  return (
+    <div className="px-3 pb-3 border-b border-border/50 shrink-0">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="w-full text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1 hover:text-foreground transition-colors"
+      >
+        <Tag className="h-3 w-3" /> Tags ({tags.length})
+      </button>
+
+      <AnimatePresence>
+        {expanded && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="space-y-2 overflow-hidden"
+          >
+            {/* Existing tags */}
+            <div className="space-y-1.5 mb-2">
+              {tags.map(tag => (
+                <div key={tag.id}>
+                  {editingId === tag.id ? (
+                    <div className="flex items-center gap-1 text-[10px]">
+                      <div
+                        className="w-2 h-5 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: editColor }}
+                      />
+                      <input
+                        value={editName}
+                        onChange={e => setEditName(e.target.value)}
+                        className="flex-1 bg-transparent text-foreground outline-none border-b border-primary pb-0"
+                        autoFocus
+                        onKeyDown={e => {
+                          if (e.key === "Enter") saveEdit();
+                          if (e.key === "Escape") setEditingId(null);
+                        }}
+                      />
+                      <button onClick={saveEdit} className="p-0.5 text-green-400 hover:text-green-300">
+                        <Check className="h-3 w-3" />
+                      </button>
+                      <button onClick={() => setEditingId(null)} className="p-0.5 text-muted-foreground">
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-[10px] p-1.5 rounded border border-border/40 bg-muted/30 hover:bg-muted/60 transition-colors group">
+                      <div
+                        className="w-2 h-4 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: tag.color }}
+                      />
+                      <span className="flex-1 text-foreground font-medium truncate">{tag.name}</span>
+                      <button
+                        onClick={() => startEdit(tag.id, tag.name, tag.color)}
+                        className="p-0.5 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-all"
+                      >
+                        <Pencil className="h-2.5 w-2.5" />
+                      </button>
+                      <button
+                        onClick={() => deleteTag(tag.id)}
+                        className="p-0.5 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-all"
+                      >
+                        <Trash2 className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Add new tag */}
+            <div className="space-y-1">
+              <div className="flex gap-1 text-[10px]">
+                <div
+                  className="w-2 h-7 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: newColor }}
+                />
+                <input
+                  value={newName}
+                  onChange={e => setNewName(e.target.value)}
+                  placeholder="New tag…"
+                  className="flex-1 bg-muted border border-border rounded px-1.5 py-0.5 text-foreground placeholder:text-muted-foreground outline-none text-[9px]"
+                  onKeyDown={e => e.key === "Enter" && startAdd()}
+                />
+                <button
+                  onClick={startAdd}
+                  disabled={!newName.trim()}
+                  className="p-1 rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 text-[10px]"
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1 px-1">
+                {PRESET_COLORS.map(c => (
+                  <button
+                    key={c}
+                    onClick={() => setNewColor(c)}
+                    className={`w-4 h-4 rounded-full border-2 transition-all
+                      ${newColor === c ? "border-foreground scale-110" : "border-transparent hover:border-muted-foreground"}`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+                <label className="flex items-center cursor-pointer">
+                  <div className="w-4 h-4 rounded-full border-2 border-dashed border-border hover:border-primary/60 flex items-center justify-center flex-shrink-0 transition-colors">
+                    <Hash className="h-1.5 w-1.5 text-muted-foreground" />
+                  </div>
+                  <input
+                    type="color"
+                    value={newColor}
+                    onChange={e => setNewColor(e.target.value)}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 // ─── CalendarPage ─────────────────────────────────────────────────────────────
 export default function CalendarPage() {
   const [events, setEvents] = useLocalStorage<CalEvent[]>("jee_cal_events", []);
@@ -641,12 +797,13 @@ export default function CalendarPage() {
           onDateClick={d => { setCurrentDate(d); setView("week"); }}
         />
 
-        {/* Tag filters */}
+        {/* Tag management & filters */}
+        <TagEditorSection />
+
+        {/* Event tag filters */}
         {allTags.length > 0 && (
           <div className="px-3 pb-3 shrink-0">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
-              <Tag className="h-2.5 w-2.5" /> Tags
-            </p>
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Event Tags</p>
             <div className="flex flex-wrap gap-1">
               {allTags.map(tag => (
                 <button

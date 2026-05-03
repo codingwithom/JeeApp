@@ -13,7 +13,7 @@ export function Sidebar() {
 
   const links = [
     { href: "/", label: "Dashboard", icon: Home },
-    { href: "/tags", label: "Tags", icon: Tag },
+    { href: "/calendar", label: "Calendar", icon: Tag },
     { href: "/music", label: "Focus Music", icon: Music },
     { href: "/pdf", label: "PDF Viewer", icon: FileText },
   ];
