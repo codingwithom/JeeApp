@@ -1,9 +1,10 @@
 import { Card } from "@/components/ui/card";
-import { Clock, MapPin, Tag as TagIcon } from "lucide-react";
+import { Clock, MapPin, Tag as TagIcon, CheckCircle2, XCircle } from "lucide-react";
 import { Link } from "wouter";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useTagsContext } from "@/context/TagsContext";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
 
 interface CalEvent {
   id: string;
@@ -25,16 +26,29 @@ function formatTime(isoString: string) {
   return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true });
 }
 
+interface EventStatus {
+  eventId: string;
+  status: "done" | "cancel";
+  timestamp: number;
+}
+
 export function CalendarWidget() {
   const [events] = useLocalStorage<CalEvent[]>("jee_cal_events", []);
+  const [markedEvents, setMarkedEvents] = useLocalStorage<EventStatus[]>("jee_today_marked", []);
   const { tags: systemTags, getTag } = useTagsContext();
   const today = getTodayStr();
 
-  // Filter events for today
+  // Filter events for today (excluding marked ones)
   const todayEvents = events.filter(ev => {
     const evDate = new Date(ev.start).toISOString().slice(0, 10);
-    return evDate === today;
+    const isMarked = markedEvents.some(m => m.eventId === ev.id && 
+      new Date(m.timestamp).toISOString().slice(0, 10) === today);
+    return evDate === today && !isMarked;
   }).sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+
+  const handleMark = (eventId: string, status: "done" | "cancel") => {
+    setMarkedEvents(prev => [...prev, { eventId, status, timestamp: Date.now() }]);
+  };
 
   return (
     <Card className="p-5 bg-card/50 backdrop-blur-sm border-border flex flex-col" style={{ minHeight: 240 }}>
@@ -78,7 +92,7 @@ export function CalendarWidget() {
                 initial={{ opacity: 0, x: -8 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: idx * 0.05 }}
-                className="rounded-lg border p-3 transition-all hover:border-primary/40 hover:bg-background/50"
+                className="rounded-lg border p-3 transition-all hover:border-primary/40 hover:bg-background/50 relative group"
                 style={{
                   borderColor: ev.color + "50",
                   backgroundColor: ev.color + "0a",
@@ -97,6 +111,28 @@ export function CalendarWidget() {
                       <Clock className="h-3 w-3" />
                       <span>{startTime} – {endTime}</span>
                     </div>
+                  </div>
+
+                  {/* Action icons */}
+                  <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                    <motion.button
+                      whileHover={{ scale: 1.1 }}
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => handleMark(ev.id, "done")}
+                      className="p-1.5 rounded-full hover:bg-green-500/20 transition-colors"
+                      title="Mark as done"
+                    >
+                      <CheckCircle2 className="h-4 w-4 text-green-500" />
+                    </motion.button>
+                    <motion.button
+                      whileHover={{ scale: 1.1 }}
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => handleMark(ev.id, "cancel")}
+                      className="p-1.5 rounded-full hover:bg-red-500/20 transition-colors"
+                      title="Mark as cancelled"
+                    >
+                      <XCircle className="h-4 w-4 text-red-500" />
+                    </motion.button>
                   </div>
                 </div>
 

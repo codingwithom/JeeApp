@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ChevronLeft, ChevronRight, Plus, X, Search, Tag,
-  Repeat, Pencil, Trash2, Check, Hash, Palette,
+  Repeat, Pencil, Trash2, Check, Hash, Palette, CheckCircle2, XCircle,
 } from "lucide-react";
 
 interface CalEvent {
@@ -18,6 +18,12 @@ interface CalEvent {
   color: string;
   recurrence: "none" | "daily" | "weekly";
   tags?: string[];
+}
+
+interface EventStatus {
+  eventId: string;
+  status: "done" | "cancel";
+  timestamp: number;
 }
 
 const EVENT_COLORS = [
@@ -383,13 +389,14 @@ function MonthView({
 
 // ─── Week View ────────────────────────────────────────────────────────────────
 function WeekView({
-  date, events, onSlotClick, onEventClick, onEventUpdate,
+  date, events, onSlotClick, onEventClick, onEventUpdate, getEventStatus,
 }: {
   date: Date;
   events: CalEvent[];
   onSlotClick: (d: Date) => void;
   onEventClick: (ev: CalEvent) => void;
   onEventUpdate: (ev: CalEvent) => void;
+  getEventStatus?: (eventId: string) => EventStatus | undefined;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -501,6 +508,7 @@ function WeekView({
                 const endH = isResizingThis ? ghostEndHour : (evEnd.getHours() + evEnd.getMinutes() / 60);
                 const top = startH * CELL_H;
                 const height = Math.max(CELL_H * 0.4, (endH - startH) * CELL_H);
+                const eventStatus = getEventStatus?.(ev.id);
 
                 return (
                   <div
@@ -515,7 +523,7 @@ function WeekView({
                       e.dataTransfer.effectAllowed = "move";
                     }}
                     onDragEnd={() => setDraggingId(null)}
-                    className={`absolute left-0.5 right-0.5 rounded-lg overflow-hidden group select-none transition-opacity z-10
+                    className={`absolute left-0.5 right-0.5 rounded-lg overflow-hidden group select-none transition-opacity z-10 relative
                       ${draggingId === ev.id ? "opacity-40 cursor-grabbing" : "opacity-100 cursor-grab"}`}
                     style={{ top, height, backgroundColor: ev.color, minHeight: 20 }}
                     onClick={e => { e.stopPropagation(); onEventClick(ev); }}
@@ -535,6 +543,21 @@ function WeekView({
                         </div>
                       )}
                     </div>
+
+                    {/* Status overlay */}
+                    {eventStatus && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.8 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm rounded-lg"
+                      >
+                        {eventStatus.status === "done" ? (
+                          <CheckCircle2 className="h-8 w-8 text-green-400" />
+                        ) : (
+                          <XCircle className="h-8 w-8 text-red-400" />
+                        )}
+                      </motion.div>
+                    )}
 
                     {/* Resize handle */}
                     <div
@@ -736,12 +759,21 @@ function TagEditorSection() {
 // ─── CalendarPage ─────────────────────────────────────────────────────────────
 export default function CalendarPage() {
   const [events, setEvents] = useLocalStorage<CalEvent[]>("jee_cal_events", []);
+  const [markedEvents] = useLocalStorage<EventStatus[]>("jee_today_marked", []);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [view, setView] = useState<"month" | "week">("week");
   const [modal, setModal] = useState<{ event?: CalEvent; defaultDate?: Date } | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
+
+  const getTodayStr = () => new Date().toISOString().slice(0, 10);
+  
+  const getEventStatus = (eventId: string) => {
+    const today = getTodayStr();
+    return markedEvents.find(m => m.eventId === eventId && 
+      new Date(m.timestamp).toISOString().slice(0, 10) === today);
+  };
 
   const allTags = useMemo(() => {
     const s = new Set<string>();
@@ -941,6 +973,7 @@ export default function CalendarPage() {
             onSlotClick={d => setModal({ defaultDate: d })}
             onEventClick={ev => setModal({ event: ev })}
             onEventUpdate={updateEvent}
+            getEventStatus={getEventStatus}
           />
         )}
       </div>
