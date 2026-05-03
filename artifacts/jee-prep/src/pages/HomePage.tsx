@@ -1,10 +1,39 @@
 import { useAppContext } from "@/context/AppContext";
 import { CountdownTimer } from "@/components/CountdownTimer";
-import { TodoSystem } from "@/components/TodoSystem";
+import { TodoSystem, useTodoStats } from "@/components/TodoSystem";
 import { CalendarWidget } from "@/components/CalendarWidget";
 import { motion } from "framer-motion";
-import { BookOpen, Trophy, Target } from "lucide-react";
+import { BookOpen, Trophy, ListChecks } from "lucide-react";
 import { Card } from "@/components/ui/card";
+
+function TodoTrackerCard() {
+  const { totalCompleted, totalTasks, pct } = useTodoStats();
+
+  return (
+    <Card className="p-4 bg-card/50 backdrop-blur-sm border-white/5 flex items-center gap-4">
+      <div className="h-12 w-12 rounded-full bg-green-500/20 flex items-center justify-center border border-green-500/30 flex-shrink-0">
+        <ListChecks className="h-6 w-6 text-green-500" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm text-muted-foreground">ToDo Tracker</p>
+        <div className="flex items-baseline gap-2">
+          <p className="text-2xl font-bold text-white tabular-nums">
+            {totalCompleted}
+            <span className="text-sm text-muted-foreground font-normal">/{totalTasks}</span>
+          </p>
+          {totalTasks > 0 && (
+            <span className={`text-sm font-semibold tabular-nums ${pct >= 80 ? "text-green-400" : pct >= 50 ? "text-amber-400" : "text-muted-foreground"}`}>
+              {pct}%
+            </span>
+          )}
+        </div>
+        {totalTasks === 0 && (
+          <p className="text-xs text-muted-foreground">No todos yet</p>
+        )}
+      </div>
+    </Card>
+  );
+}
 
 export default function HomePage() {
   const { user } = useAppContext();
@@ -16,7 +45,7 @@ export default function HomePage() {
   });
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
@@ -44,22 +73,18 @@ export default function HomePage() {
             <p className="text-2xl font-bold text-white">12 Days</p>
           </div>
         </Card>
-        <Card className="p-4 bg-card/50 backdrop-blur-sm border-white/5 flex items-center gap-4">
-          <div className="h-12 w-12 rounded-full bg-green-500/20 flex items-center justify-center border border-green-500/30">
-            <Target className="h-6 w-6 text-green-500" />
-          </div>
-          <div>
-            <p className="text-sm text-muted-foreground">Tasks Completed</p>
-            <p className="text-2xl font-bold text-white">48</p>
-          </div>
-        </Card>
+
+        <TodoTrackerCard />
+
         <Card className="p-4 bg-card/50 backdrop-blur-sm border-white/5 flex items-center gap-4">
           <div className="h-12 w-12 rounded-full bg-purple-500/20 flex items-center justify-center border border-purple-500/30">
             <Trophy className="h-6 w-6 text-purple-500" />
           </div>
           <div>
             <p className="text-sm text-muted-foreground">Mock Score</p>
-            <p className="text-2xl font-bold text-white">180<span className="text-sm text-muted-foreground font-normal">/300</span></p>
+            <p className="text-2xl font-bold text-white">
+              180<span className="text-sm text-muted-foreground font-normal">/300</span>
+            </p>
           </div>
         </Card>
       </div>

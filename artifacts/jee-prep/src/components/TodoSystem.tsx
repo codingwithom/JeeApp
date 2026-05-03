@@ -1,41 +1,48 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
-  Plus, Trash2, CheckCircle2, Timer, ChevronDown, ChevronUp,
-  AlarmClock, GripVertical, Pencil, Check, X,
+  Plus, Trash2, CheckCircle2, Timer,
+  Pencil, Check, X, ChevronLeft, ChevronRight, CalendarDays,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { motion, AnimatePresence } from "framer-motion";
 
 export interface Task {
   id: string;
   title: string;
-  subject: "Physics" | "Chemistry" | "Math" | "General";
   priority: "High" | "Medium" | "Low";
   completed: boolean;
   progress: number;
-  deadline?: string;
+  deadlineMonth?: string;
   recurring: boolean;
+  scheduledDates?: string[];
   timerSeconds: number;
   timerRunning: boolean;
+  createdDate: string;
 }
 
-const SUBJECT_COLORS: Record<Task["subject"], string> = {
-  Physics: "bg-blue-500/20 text-blue-400 border-blue-500/30",
-  Chemistry: "bg-green-500/20 text-green-400 border-green-500/30",
-  Math: "bg-purple-500/20 text-purple-400 border-purple-500/30",
-  General: "bg-white/10 text-white/60 border-white/20",
-};
+interface DailyRecord {
+  completed: number;
+  total: number;
+}
 
 const PRIORITY_COLORS: Record<Task["priority"], string> = {
   High: "bg-red-500/20 text-red-400 border-red-500/30",
   Medium: "bg-amber-500/20 text-amber-400 border-amber-500/30",
   Low: "bg-slate-500/20 text-slate-400 border-slate-500/30",
 };
+
+function getTodayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getCurrentMonth() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
 
 function formatTimer(s: number) {
   const h = Math.floor(s / 3600);
@@ -45,24 +52,126 @@ function formatTimer(s: number) {
   return `${m.toString().padStart(2, "0")}:${sec.toString().padStart(2, "0")}`;
 }
 
-function formatDeadline(iso: string) {
-  const d = new Date(iso);
-  const now = new Date();
-  const diff = d.getTime() - now.getTime();
-  const days = Math.floor(diff / 86400000);
-  if (days < 0) return { label: "Overdue", color: "text-red-400" };
-  if (days === 0) return { label: "Today", color: "text-amber-400" };
-  if (days === 1) return { label: "Tomorrow", color: "text-yellow-400" };
-  return { label: `${days}d left`, color: "text-muted-foreground" };
+function isVisibleToday(task: Task): boolean {
+  const today = getTodayStr();
+  if (task.recurring) return true;
+  if (task.scheduledDates && task.scheduledDates.length > 0) {
+    return task.scheduledDates.includes(today);
+  }
+  return task.createdDate === today;
 }
 
+// ── Mini multi-select calendar ────────────────────────────────────────────────
+function MiniCalendar({
+  selected,
+  onChange,
+  onClose,
+}: {
+  selected: string[];
+  onChange: (dates: string[]) => void;
+  onClose: () => void;
+}) {
+  const now = new Date();
+  const [viewYear, setViewYear] = useState(now.getFullYear());
+  const [viewMonth, setViewMonth] = useState(now.getMonth());
+  const [local, setLocal] = useState<string[]>(selected);
+
+  const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const monthLabel = new Date(viewYear, viewMonth).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+
+  const prevMonth = () => {
+    if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y - 1); }
+    else setViewMonth(m => m - 1);
+  };
+  const nextMonth = () => {
+    if (viewMonth === 11) { setViewMonth(0); setViewYear(y => y + 1); }
+    else setViewMonth(m => m + 1);
+  };
+
+  const toggleDate = (d: string) =>
+    setLocal(prev => prev.includes(d) ? prev.filter(x => x !== d) : [...prev, d]);
+
+  const cells: (string | null)[] = Array(firstDay).fill(null);
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push(
+      `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+    );
+  }
+
+  return (
+    <div className="absolute z-50 top-full mt-1 left-0 bg-[#0f1117] border border-white/10 rounded-xl shadow-2xl p-3 w-60">
+      <div className="flex items-center justify-between mb-2">
+        <button onClick={prevMonth} className="p-1 text-muted-foreground hover:text-white">
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        <span className="text-xs font-semibold text-white">{monthLabel}</span>
+        <button onClick={nextMonth} className="p-1 text-muted-foreground hover:text-white">
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-0.5 mb-1">
+        {["Su","Mo","Tu","We","Th","Fr","Sa"].map(d => (
+          <div key={d} className="text-center text-[9px] text-muted-foreground font-medium py-0.5">{d}</div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-0.5">
+        {cells.map((dateStr, i) =>
+          dateStr === null ? (
+            <div key={`e${i}`} />
+          ) : (
+            <button
+              key={dateStr}
+              onClick={() => toggleDate(dateStr)}
+              className={`text-[11px] rounded-md py-1 font-medium transition-colors ${
+                local.includes(dateStr)
+                  ? "bg-primary text-white"
+                  : dateStr === getTodayStr()
+                  ? "border border-primary/50 text-primary"
+                  : "text-muted-foreground hover:text-white hover:bg-white/5"
+              }`}
+            >
+              {parseInt(dateStr.slice(8))}
+            </button>
+          )
+        )}
+      </div>
+
+      <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/5">
+        <span className="text-[10px] text-muted-foreground">{local.length} selected</span>
+        <div className="flex gap-1">
+          <button
+            onClick={onClose}
+            className="text-[10px] text-muted-foreground hover:text-white px-2 py-0.5 rounded"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => { onChange(local); onClose(); }}
+            className="text-[10px] bg-primary/20 text-primary border border-primary/30 rounded px-2 py-0.5 hover:bg-primary/30"
+          >
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Add task form ─────────────────────────────────────────────────────────────
 function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
   const [title, setTitle] = useState("");
-  const [subject, setSubject] = useState<Task["subject"]>("Physics");
   const [priority, setPriority] = useState<Task["priority"]>("Medium");
-  const [deadline, setDeadline] = useState("");
+  const [deadlineMonth, setDeadlineMonth] = useState(getCurrentMonth);
   const [recurring, setRecurring] = useState(false);
+  const [scheduledDates, setScheduledDates] = useState<string[]>([]);
   const [expanded, setExpanded] = useState(false);
+  const [showCal, setShowCal] = useState(false);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,18 +179,23 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
     onAdd({
       id: Date.now().toString(),
       title: title.trim(),
-      subject,
       priority,
       completed: false,
       progress: 0,
-      deadline: deadline || undefined,
+      deadlineMonth: deadlineMonth || undefined,
       recurring,
+      scheduledDates: scheduledDates.length > 0 ? scheduledDates : undefined,
       timerSeconds: 0,
       timerRunning: false,
+      createdDate: getTodayStr(),
     });
     setTitle("");
-    setDeadline("");
+    setDeadlineMonth(getCurrentMonth());
+    setPriority("Medium");
     setRecurring(false);
+    setScheduledDates([]);
+    setExpanded(false);
+    setShowCal(false);
   };
 
   return (
@@ -90,7 +204,7 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
         <Input
           value={title}
           onChange={e => setTitle(e.target.value)}
-          placeholder="Add a study task..."
+          placeholder="Add a todo..."
           className="bg-black/50 border-white/10 flex-1"
           onFocus={() => setExpanded(true)}
           data-testid="input-new-task"
@@ -106,23 +220,11 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
+            className="overflow-visible"
           >
-            <div className="flex flex-wrap gap-2 pt-1">
-              <div className="flex gap-1">
-                {(["Physics", "Chemistry", "Math", "General"] as const).map(s => (
-                  <button
-                    key={s}
-                    type="button"
-                    className={`px-2 py-1 text-xs rounded-md border transition-colors ${subject === s ? SUBJECT_COLORS[s] : "border-white/10 text-muted-foreground hover:border-white/20"}`}
-                    onClick={() => setSubject(s)}
-                    data-testid={`subject-${s}`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-              <div className="flex gap-1">
+            <div className="space-y-2 pt-1">
+              {/* Row 1: Priority + Deadline month */}
+              <div className="flex flex-wrap gap-1.5 items-center">
                 {(["High", "Medium", "Low"] as const).map(p => (
                   <button
                     key={p}
@@ -134,29 +236,54 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
                     {p}
                   </button>
                 ))}
+                <input
+                  type="month"
+                  value={deadlineMonth}
+                  onChange={e => setDeadlineMonth(e.target.value)}
+                  className="h-7 text-xs bg-black/50 border border-white/10 rounded-md px-2 text-white"
+                  style={{ colorScheme: "dark" }}
+                  data-testid="input-deadline"
+                />
               </div>
-              <Input
-                type="datetime-local"
-                value={deadline}
-                onChange={e => setDeadline(e.target.value)}
-                className="h-7 text-xs bg-black/50 border-white/10 w-auto"
-                data-testid="input-deadline"
-              />
-              <button
-                type="button"
-                className={`px-2 py-1 text-xs rounded-md border transition-colors ${recurring ? "border-primary text-primary bg-primary/10" : "border-white/10 text-muted-foreground hover:border-white/20"}`}
-                onClick={() => setRecurring(v => !v)}
-                data-testid="toggle-recurring"
-              >
-                Daily repeat
-              </button>
-              <button
-                type="button"
-                className="text-xs text-muted-foreground hover:text-white ml-auto"
-                onClick={() => setExpanded(false)}
-              >
-                Collapse
-              </button>
+
+              {/* Row 2: Daily Repeat + Choose Dates + Collapse */}
+              <div className="flex flex-wrap gap-1.5 items-center relative">
+                <button
+                  type="button"
+                  className={`px-2 py-1 text-xs rounded-md border transition-colors ${recurring ? "border-primary text-primary bg-primary/10" : "border-white/10 text-muted-foreground hover:border-white/20"}`}
+                  onClick={() => { setRecurring(v => !v); if (!recurring) setScheduledDates([]); }}
+                  data-testid="toggle-recurring"
+                >
+                  Daily Repeat
+                </button>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    className={`flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors ${scheduledDates.length > 0 ? "border-green-500/40 text-green-400 bg-green-500/10" : "border-white/10 text-muted-foreground hover:border-white/20"}`}
+                    onClick={() => { setShowCal(v => !v); setRecurring(false); }}
+                    data-testid="button-choose-dates"
+                  >
+                    <CalendarDays className="h-3 w-3" />
+                    {scheduledDates.length > 0 ? `${scheduledDates.length} date${scheduledDates.length > 1 ? "s" : ""} chosen` : "Choose Dates"}
+                  </button>
+                  {showCal && (
+                    <MiniCalendar
+                      selected={scheduledDates}
+                      onChange={setScheduledDates}
+                      onClose={() => setShowCal(false)}
+                    />
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground hover:text-white ml-auto"
+                  onClick={() => setExpanded(false)}
+                >
+                  Collapse
+                </button>
+              </div>
             </div>
           </motion.div>
         )}
@@ -165,13 +292,20 @@ function AddTaskForm({ onAdd }: { onAdd: (t: Task) => void }) {
   );
 }
 
-function TaskItem({ task, onUpdate, onDelete }: {
+// ── Task item ─────────────────────────────────────────────────────────────────
+function TaskItem({
+  task,
+  onUpdate,
+  onDelete,
+}: {
   task: Task;
   onUpdate: (t: Task) => void;
   onDelete: (id: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
+  const [editPriority, setEditPriority] = useState<Task["priority"]>(task.priority);
+  const [editDeadline, setEditDeadline] = useState(task.deadlineMonth ?? "");
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -183,16 +317,21 @@ function TaskItem({ task, onUpdate, onDelete }: {
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, [task.timerRunning, task.timerSeconds]);
 
-  const toggleTimer = () => {
-    onUpdate({ ...task, timerRunning: !task.timerRunning });
-  };
-
   const saveEdit = () => {
-    if (editTitle.trim()) onUpdate({ ...task, title: editTitle.trim() });
+    if (editTitle.trim()) {
+      onUpdate({
+        ...task,
+        title: editTitle.trim(),
+        priority: editPriority,
+        deadlineMonth: editDeadline || undefined,
+      });
+    }
     setEditing(false);
   };
 
-  const deadline = task.deadline ? formatDeadline(task.deadline) : null;
+  const deadlineLabel = task.deadlineMonth
+    ? new Date(task.deadlineMonth + "-15").toLocaleDateString("en-US", { month: "short", year: "numeric" })
+    : null;
 
   return (
     <motion.div
@@ -214,51 +353,78 @@ function TaskItem({ task, onUpdate, onDelete }: {
 
         <div className="flex-1 min-w-0">
           {editing ? (
-            <div className="flex items-center gap-1 mb-1">
+            <div className="space-y-1.5 mb-1">
               <input
                 value={editTitle}
                 onChange={e => setEditTitle(e.target.value)}
-                className="flex-1 bg-transparent text-sm text-white outline-none border-b border-primary"
+                className="w-full bg-transparent text-sm text-white outline-none border-b border-primary pb-0.5"
                 autoFocus
-                onKeyDown={e => { if (e.key === "Enter") saveEdit(); if (e.key === "Escape") setEditing(false); }}
+                onKeyDown={e => {
+                  if (e.key === "Enter") saveEdit();
+                  if (e.key === "Escape") setEditing(false);
+                }}
                 data-testid={`input-edit-task-${task.id}`}
               />
-              <button onClick={saveEdit} className="text-green-400 p-0.5"><Check className="h-3.5 w-3.5" /></button>
-              <button onClick={() => setEditing(false)} className="text-muted-foreground p-0.5"><X className="h-3.5 w-3.5" /></button>
+              <div className="flex gap-1 flex-wrap items-center">
+                {(["High", "Medium", "Low"] as const).map(p => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`px-1.5 py-0.5 text-[10px] rounded border transition-colors ${editPriority === p ? PRIORITY_COLORS[p] : "border-white/10 text-muted-foreground"}`}
+                    onClick={() => setEditPriority(p)}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <input
+                  type="month"
+                  value={editDeadline}
+                  onChange={e => setEditDeadline(e.target.value)}
+                  className="h-5 text-[10px] bg-black/50 border border-white/10 rounded px-1 text-white"
+                  style={{ colorScheme: "dark" }}
+                />
+              </div>
+              <div className="flex gap-1">
+                <button onClick={saveEdit} className="text-green-400 p-0.5">
+                  <Check className="h-3 w-3" />
+                </button>
+                <button onClick={() => setEditing(false)} className="text-muted-foreground p-0.5">
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
             </div>
           ) : (
-            <p
-              className={`text-sm font-medium leading-snug cursor-pointer hover:text-white transition-colors ${task.completed ? "line-through text-muted-foreground" : "text-white"}`}
-              onDoubleClick={() => setEditing(true)}
-              data-testid={`task-title-${task.id}`}
-            >
-              {task.title}
-            </p>
+            <>
+              <p
+                className={`text-sm font-medium leading-snug cursor-pointer hover:text-white transition-colors ${task.completed ? "line-through text-muted-foreground" : "text-white"}`}
+                onDoubleClick={() => setEditing(true)}
+                data-testid={`task-title-${task.id}`}
+              >
+                {task.title}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${PRIORITY_COLORS[task.priority]}`}>
+                  {task.priority}
+                </span>
+                {deadlineLabel && (
+                  <span className="text-[10px] text-muted-foreground">Due {deadlineLabel}</span>
+                )}
+                {task.recurring && (
+                  <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">Daily</span>
+                )}
+                {task.scheduledDates && task.scheduledDates.length > 0 && (
+                  <span className="text-[10px] text-green-400 bg-green-500/10 px-1.5 py-0.5 rounded border border-green-500/20">
+                    {task.scheduledDates.length} date{task.scheduledDates.length > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+            </>
           )}
 
-          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${SUBJECT_COLORS[task.subject]}`}>
-              {task.subject}
-            </span>
-            <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${PRIORITY_COLORS[task.priority]}`}>
-              {task.priority}
-            </span>
-            {deadline && (
-              <span className={`text-[10px] flex items-center gap-1 ${deadline.color}`}>
-                <AlarmClock className="h-2.5 w-2.5" />
-                {deadline.label}
-              </span>
-            )}
-            {task.recurring && (
-              <span className="text-[10px] text-primary">Daily</span>
-            )}
-          </div>
-
-          {task.progress > 0 && (
+          {!editing && task.progress > 0 && (
             <div className="mt-2 space-y-0.5">
               <div className="flex justify-between text-[10px] text-muted-foreground">
-                <span>Progress</span>
-                <span>{task.progress}%</span>
+                <span>Progress</span><span>{task.progress}%</span>
               </div>
               <Progress value={task.progress} className="h-1" />
             </div>
@@ -268,7 +434,7 @@ function TaskItem({ task, onUpdate, onDelete }: {
         <div className="flex items-center gap-1 flex-shrink-0">
           <button
             className={`flex items-center gap-1 text-[10px] tabular-nums px-1.5 py-1 rounded transition-colors ${task.timerRunning ? "bg-primary/20 text-primary" : "text-muted-foreground hover:text-white"}`}
-            onClick={toggleTimer}
+            onClick={() => onUpdate({ ...task, timerRunning: !task.timerRunning })}
             data-testid={`button-timer-${task.id}`}
           >
             <Timer className="h-3 w-3" />
@@ -308,40 +474,69 @@ function TaskItem({ task, onUpdate, onDelete }: {
   );
 }
 
+// ── Exported tracker hook (used in HomePage) ──────────────────────────────────
+export function useTodoStats() {
+  const [tasks] = useLocalStorage<Task[]>("jee_tasks", []);
+  const [dailyRecords] = useLocalStorage<Record<string, DailyRecord>>("jee_daily_records", {});
+
+  const today = getTodayStr();
+  const todayTasks = tasks.filter(isVisibleToday);
+  const todayCompleted = todayTasks.filter(t => t.completed).length;
+  const todayTotal = todayTasks.length;
+
+  let totalCompleted = todayCompleted;
+  let totalTasks = todayTotal;
+
+  Object.entries(dailyRecords).forEach(([date, rec]) => {
+    if (date !== today) {
+      totalCompleted += rec.completed;
+      totalTasks += rec.total;
+    }
+  });
+
+  const pct = totalTasks > 0 ? Math.round((totalCompleted / totalTasks) * 100) : 0;
+  return { totalCompleted, totalTasks, pct, todayCompleted, todayTotal };
+}
+
+// ── Main component ─────────────────────────────────────────────────────────────
 export function TodoSystem() {
-  const [tasks, setTasks] = useLocalStorage<Task[]>("tasks", []);
-  const [filter, setFilter] = useState<"All" | Task["subject"]>("All");
-  const [sortBy, setSortBy] = useState<"default" | "priority" | "deadline" | "progress">("default");
+  const [tasks, setTasks] = useLocalStorage<Task[]>("jee_tasks", []);
+  const [, setDailyRecords] = useLocalStorage<Record<string, DailyRecord>>("jee_daily_records", {});
+  const [sortBy, setSortBy] = useState<"default" | "deadline" | "progress">("default");
+
+  const today = getTodayStr();
+  const todayTasks = tasks.filter(isVisibleToday);
+
+  const sorted = [...todayTasks].sort((a, b) => {
+    if (sortBy === "deadline") {
+      if (!a.deadlineMonth) return 1;
+      if (!b.deadlineMonth) return -1;
+      return a.deadlineMonth.localeCompare(b.deadlineMonth);
+    }
+    if (sortBy === "progress") return b.progress - a.progress;
+    return 0;
+  });
+
+  const completed = todayTasks.filter(t => t.completed).length;
+  const pct = todayTasks.length ? Math.round((completed / todayTasks.length) * 100) : 0;
+
+  useEffect(() => {
+    if (todayTasks.length > 0) {
+      const rec: DailyRecord = { completed, total: todayTasks.length };
+      setDailyRecords(prev => ({ ...prev, [today]: rec }));
+    }
+  }, [completed, todayTasks.length]);
 
   const addTask = (task: Task) => setTasks(prev => [task, ...prev]);
   const updateTask = (t: Task) => setTasks(prev => prev.map(x => x.id === t.id ? t : x));
   const deleteTask = (id: string) => setTasks(prev => prev.filter(x => x.id !== id));
 
-  const filtered = tasks
-    .filter(t => filter === "All" || t.subject === filter)
-    .sort((a, b) => {
-      if (sortBy === "priority") {
-        const order = { High: 0, Medium: 1, Low: 2 };
-        return order[a.priority] - order[b.priority];
-      }
-      if (sortBy === "deadline") {
-        if (!a.deadline) return 1;
-        if (!b.deadline) return -1;
-        return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
-      }
-      if (sortBy === "progress") return b.progress - a.progress;
-      return 0;
-    });
-
-  const completed = filtered.filter(t => t.completed).length;
-  const pct = filtered.length ? Math.round((completed / filtered.length) * 100) : 0;
-
   return (
     <Card className="p-4 bg-card/50 backdrop-blur-sm border-white/5 flex flex-col" style={{ minHeight: 480 }}>
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="text-base font-bold text-white">Study Tasks</h2>
-          <p className="text-xs text-muted-foreground">{completed}/{filtered.length} complete</p>
+          <h2 className="text-base font-bold text-white">ToDo List</h2>
+          <p className="text-xs text-muted-foreground">{completed}/{todayTasks.length} today</p>
         </div>
         <select
           value={sortBy}
@@ -350,48 +545,35 @@ export function TodoSystem() {
           data-testid="select-sort"
         >
           <option value="default">Default</option>
-          <option value="priority">By Priority</option>
           <option value="deadline">By Deadline</option>
           <option value="progress">By Progress</option>
         </select>
       </div>
 
-      {filtered.length > 0 && (
+      {todayTasks.length > 0 && (
         <div className="mb-3">
           <div className="flex justify-between text-xs text-muted-foreground mb-1">
-            <span>Overall Progress</span><span>{pct}%</span>
+            <span>Today's Progress</span>
+            <span>{pct}%</span>
           </div>
           <Progress value={pct} className="h-1.5" />
         </div>
       )}
 
-      <div className="flex gap-1 mb-3 flex-wrap">
-        {(["All", "Physics", "Chemistry", "Math", "General"] as const).map(s => (
-          <button
-            key={s}
-            className={`px-2 py-0.5 text-xs rounded-md border transition-colors ${filter === s ? (s === "All" ? "bg-primary/20 border-primary/40 text-primary" : SUBJECT_COLORS[s as Task["subject"]]) : "border-white/10 text-muted-foreground hover:border-white/20"}`}
-            onClick={() => setFilter(s)}
-            data-testid={`filter-${s}`}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
-
       <AddTaskForm onAdd={addTask} />
 
       <div className="flex-1 overflow-y-auto space-y-2 pr-1" style={{ maxHeight: 320 }}>
         <AnimatePresence>
-          {filtered.map(task => (
+          {sorted.map(task => (
             <TaskItem key={task.id} task={task} onUpdate={updateTask} onDelete={deleteTask} />
           ))}
         </AnimatePresence>
 
-        {filtered.length === 0 && (
+        {sorted.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
             <CheckCircle2 className="h-10 w-10 mb-2 opacity-20" />
-            <p className="text-sm font-medium text-white">No tasks yet</p>
-            <p className="text-xs mt-1">Type a task above and press Enter or click +</p>
+            <p className="text-sm font-medium text-white">No todos for today</p>
+            <p className="text-xs mt-1">Add a todo above to get started</p>
           </div>
         )}
       </div>
