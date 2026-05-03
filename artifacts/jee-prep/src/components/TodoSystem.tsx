@@ -535,7 +535,7 @@ export function TodoSystem() {
     <Card className="p-4 bg-card/50 backdrop-blur-sm border-white/5 flex flex-col" style={{ minHeight: 480 }}>
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="text-base font-bold text-[#000000]">ToDo List</h2>
+          <h2 className="text-base font-bold text-[#ffffff]">ToDo List</h2>
           <p className="text-xs text-muted-foreground">{completed}/{todayTasks.length} today</p>
         </div>
         <select
