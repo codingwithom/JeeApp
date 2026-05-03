@@ -14,6 +14,9 @@ export function MiniPlayer() {
   const { theme } = useAppContext();
   const [isMinimized, setIsMinimized] = useState(false);
   const [isDraggingVolume, setIsDraggingVolume] = useState(false);
+  const [isDraggingPlayer, setIsDraggingPlayer] = useState(false);
+  const [playerPos, setPlayerPos] = useState({ x: 0, y: 0 });
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
 
   if (!currentSong) return null;
 
@@ -33,24 +36,50 @@ export function MiniPlayer() {
   const barBgClass = isDark ? "bg-white/10" : "bg-black/10";
   const barFillClass = isDark ? "bg-white/60" : "bg-black/60";
 
+  const handlePlayerMouseDown = (e: React.MouseEvent) => {
+    if (!isMinimized) return;
+    setIsDraggingPlayer(true);
+    setDragOffset({
+      x: e.clientX - playerPos.x,
+      y: e.clientY - playerPos.y,
+    });
+  };
+
   return (
     <motion.div
       initial={{ y: 100 }}
-      animate={{ y: isMinimized ? "calc(100% - 48px)" : 0 }}
+      animate={
+        isMinimized
+          ? { y: "auto", x: playerPos.x, bottom: playerPos.y, left: "auto", right: "auto" }
+          : { y: 0, x: 0, bottom: "auto", left: 0, right: 0 }
+      }
       transition={{ type: "spring", damping: 20, stiffness: 300 }}
-      className={`fixed bottom-0 left-0 right-0 ${isMinimized ? "h-12" : "h-20"} ${bgClass} backdrop-blur-xl border-t flex items-center px-4 md:px-6 z-50 gap-4 transition-all duration-300`}
+      className={`fixed ${isMinimized ? "w-96" : "bottom-0 left-0 right-0"} ${isMinimized ? "h-12" : "h-20"} ${bgClass} backdrop-blur-xl border-t flex items-center px-4 md:px-6 z-50 gap-4 transition-all duration-300 rounded-xl ${isMinimized ? "shadow-lg border border-foreground/20" : ""} ${isMinimized ? "cursor-move" : ""}`}
+      onMouseDown={handlePlayerMouseDown}
       onMouseMove={e => {
-        if (!isDraggingVolume) return;
-        const volumeSliders = document.querySelectorAll('[data-testid="miniplayer-volume"]');
-        volumeSliders.forEach(slider => {
-          const rect = (slider as HTMLElement).getBoundingClientRect();
-          if (e.clientX >= rect.left && e.clientX <= rect.right) {
-            setVolume(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
-          }
-        });
+        if (isDraggingPlayer && isMinimized) {
+          setPlayerPos({
+            x: e.clientX - dragOffset.x,
+            y: window.innerHeight - (e.clientY - dragOffset.y) - 48,
+          });
+        } else if (isDraggingVolume) {
+          const volumeSliders = document.querySelectorAll('[data-testid="miniplayer-volume"]');
+          volumeSliders.forEach(slider => {
+            const rect = (slider as HTMLElement).getBoundingClientRect();
+            if (e.clientX >= rect.left && e.clientX <= rect.right) {
+              setVolume(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
+            }
+          });
+        }
       }}
-      onMouseUp={() => setIsDraggingVolume(false)}
-      onMouseLeave={() => setIsDraggingVolume(false)}
+      onMouseUp={() => {
+        setIsDraggingVolume(false);
+        setIsDraggingPlayer(false);
+      }}
+      onMouseLeave={() => {
+        setIsDraggingVolume(false);
+        setIsDraggingPlayer(false);
+      }}
     >
       {!isMinimized && (
         <>
@@ -157,15 +186,32 @@ export function MiniPlayer() {
         </div>
       )}
 
-      <Button
-        variant="ghost"
-        size="icon"
-        className={`h-8 w-8 ${textClass} flex-shrink-0`}
-        onClick={() => setIsMinimized(!isMinimized)}
-        title={isMinimized ? "Expand player" : "Minimize player"}
-      >
-        {isMinimized ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-      </Button>
+      {isMinimized && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={`h-6 w-6 ${textClass} flex-shrink-0`}
+          onClick={() => {
+            setIsMinimized(false);
+            setPlayerPos({ x: 0, y: 0 });
+          }}
+          title="Expand player"
+        >
+          <ChevronUp className="h-4 w-4" />
+        </Button>
+      )}
+
+      {!isMinimized && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={`h-8 w-8 ${textClass} flex-shrink-0`}
+          onClick={() => setIsMinimized(true)}
+          title="Minimize player"
+        >
+          <ChevronDown className="h-4 w-4" />
+        </Button>
+      )}
     </motion.div>
   );
 }
