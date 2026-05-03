@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-type Tool = "select" | "pen" | "highlighter" | "rect" | "circle" | "line" | "triangle" | "arrow" | "text" | "eraser";
+type Tool = "select" | "pen" | "highlighter" | "rect" | "circle" | "triangle" | "arrow" | "text" | "eraser";
 
 interface DrawPoint { x: number; y: number; }
 interface DrawItem {
@@ -53,7 +53,6 @@ const TOOLS: { id: Tool; icon: React.ReactNode; label: string }[] = [
   { id: "highlighter", icon: <Highlighter className="h-3.5 w-3.5" />, label: "Highlighter" },
   { id: "rect", icon: <Square className="h-3.5 w-3.5" />, label: "Rectangle" },
   { id: "circle", icon: <Circle className="h-3.5 w-3.5" />, label: "Circle" },
-  { id: "line", icon: <Minus className="h-3.5 w-3.5" />, label: "Line" },
   { id: "triangle", icon: <Triangle className="h-3.5 w-3.5" />, label: "Triangle" },
   { id: "arrow", icon: <MoveRight className="h-3.5 w-3.5" />, label: "Arrow" },
   { id: "text", icon: <Type className="h-3.5 w-3.5" />, label: "Text" },
@@ -94,13 +93,6 @@ function drawItem(ctx: CanvasRenderingContext2D, item: DrawItem) {
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
       rest.forEach(p => ctx.lineTo(p.x, p.y));
-      ctx.stroke();
-      break;
-
-    case "line":
-      ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y);
-      ctx.lineTo(last.x, last.y);
       ctx.stroke();
       break;
 
