@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
+import { idbSet, idbGet } from "@/lib/idb";
 import { Button } from "@/components/ui/button";
 import {
   Upload, ZoomIn, ZoomOut, ChevronLeft, ChevronRight,
@@ -71,6 +72,33 @@ export default function PDFPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo]);
+
+  // ── Load PDF from an ArrayBuffer (shared by upload + restore) ──────────────
+  const loadPdfFromBuffer = useCallback(async (buffer: ArrayBuffer, filename: string) => {
+    const pdfjsLib = await import("pdfjs-dist");
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+    const doc = await pdfjsLib.getDocument({ data: buffer.slice(0) }).promise;
+    setPdfFileName(filename);
+    setPdfDoc(doc);
+    setNumPages(doc.numPages);
+    setPageNum(1);
+    setUndoStack([[]]);
+    setUndoIdx(0);
+  }, []);
+
+  // ── Restore last PDF from IndexedDB on mount ────────────────────────────────
+  useEffect(() => {
+    const restore = async () => {
+      try {
+        const savedName = localStorage.getItem("jee_pdf_last_filename");
+        if (!savedName) return;
+        const buf = await idbGet<ArrayBuffer>("jee_pdf_current");
+        if (buf) await loadPdfFromBuffer(buf, savedName);
+      } catch {}
+    };
+    restore();
+  }, [loadPdfFromBuffer]);
 
   const loadAnnotations = (filename: string, page: number): DrawItem[] => {
     try {
@@ -275,18 +303,11 @@ export default function PDFPage() {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setPdfFileName(file.name);
-
-    const pdfjsLib = await import("pdfjs-dist");
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
-
     const arrayBuffer = await file.arrayBuffer();
-    const doc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-    setPdfDoc(doc);
-    setNumPages(doc.numPages);
-    setPageNum(1);
-    setUndoStack([[]]);
-    setUndoIdx(0);
+    // Persist to IndexedDB so it survives refresh
+    await idbSet("jee_pdf_current", arrayBuffer);
+    localStorage.setItem("jee_pdf_last_filename", file.name);
+    await loadPdfFromBuffer(arrayBuffer, file.name);
   };
 
   const handleExport = async () => {

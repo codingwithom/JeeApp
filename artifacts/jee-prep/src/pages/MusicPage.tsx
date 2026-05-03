@@ -76,27 +76,30 @@ function AddSongModal({
   playlistId: string;
   onClose: () => void;
 }) {
-  const { addSongToPlaylist, playSong } = useMusicContext();
+  const { addSongToPlaylist, addLocalSongToPlaylist, playSong } = useMusicContext();
   const [tab, setTab] = useState<"file" | "url">("file");
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    files.forEach(file => {
+    for (const file of files) {
       const blobUrl = URL.createObjectURL(file);
       const nameParts = file.name.replace(/\.[^/.]+$/, "").split(" - ");
+      const id = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
       const song: Song = {
-        id: Date.now().toString() + Math.random(),
+        id,
         title: nameParts[1] || nameParts[0] || file.name,
         artist: nameParts[0] || "Unknown Artist",
         url: blobUrl,
         isLocal: true,
+        idbKey: `music_${id}`,
       };
-      addSongToPlaylist(playlistId, song);
-    });
+      const arrayBuffer = await file.arrayBuffer();
+      await addLocalSongToPlaylist(playlistId, song, arrayBuffer);
+    }
     onClose();
   };
 

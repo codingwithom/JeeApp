@@ -1,4 +1,5 @@
 import { createContext, useContext, ReactNode, useState, useEffect, useRef, useCallback } from "react";
+import { idbSet, idbGet } from "@/lib/idb";
 
 export interface Song {
   id: string;
@@ -8,6 +9,7 @@ export interface Song {
   coverUrl?: string;
   duration?: number;
   isLocal?: boolean;
+  idbKey?: string;
 }
 
 export interface Playlist {
@@ -30,6 +32,7 @@ interface MusicContextType {
   deletePlaylist: (id: string) => void;
   renamePlaylist: (id: string, name: string) => void;
   addSongToPlaylist: (playlistId: string, song: Song) => void;
+  addLocalSongToPlaylist: (playlistId: string, song: Song, fileData: ArrayBuffer) => Promise<void>;
   removeSongFromPlaylist: (playlistId: string, songId: string) => void;
   playSong: (song: Song, playlistId?: string) => void;
   togglePlay: () => void;
@@ -45,21 +48,16 @@ interface MusicContextType {
 
 const MusicContext = createContext<MusicContextType | undefined>(undefined);
 
-export function MusicProvider({ children }: { children: ReactNode }) {
-  const [playlists, setPlaylists] = useState<Playlist[]>(() => {
-    try {
-      const item = window.localStorage.getItem("jee_playlists");
-      if (item) {
-        const parsed = JSON.parse(item);
-        return parsed.map((p: Playlist) => ({
-          ...p,
-          songs: p.songs.filter((s: Song) => !s.isLocal),
-        }));
-      }
-    } catch {}
-    return [{ id: "default", name: "Favorites", songs: [] }];
-  });
+function loadPlaylistsFromStorage(): Playlist[] {
+  try {
+    const item = window.localStorage.getItem("jee_playlists");
+    if (item) return JSON.parse(item);
+  } catch {}
+  return [{ id: "default", name: "Favorites", songs: [] }];
+}
 
+export function MusicProvider({ children }: { children: ReactNode }) {
+  const [playlists, setPlaylists] = useState<Playlist[]>(loadPlaylistsFromStorage);
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
   const [currentPlaylistId, setCurrentPlaylistId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -72,13 +70,58 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const skipSaveRef = useRef(true); // skip first save while restoring
 
+  // ── Restore local song blob URLs from IndexedDB on mount ──────────────────
+  useEffect(() => {
+    const restore = async () => {
+      const stored = loadPlaylistsFromStorage();
+      const hasLocal = stored.some(p => p.songs.some(s => s.isLocal && s.idbKey));
+      if (!hasLocal) {
+        skipSaveRef.current = false;
+        return;
+      }
+      const restored = await Promise.all(
+        stored.map(async p => ({
+          ...p,
+          songs: await Promise.all(
+            p.songs.map(async s => {
+              if (s.isLocal && s.idbKey) {
+                try {
+                  const buf = await idbGet<ArrayBuffer>(s.idbKey);
+                  if (buf) {
+                    const blob = new Blob([buf], { type: "audio/mpeg" });
+                    return { ...s, url: URL.createObjectURL(blob) };
+                  }
+                } catch {}
+              }
+              return s;
+            })
+          ),
+        }))
+      );
+      setPlaylists(restored);
+      skipSaveRef.current = false;
+    };
+    restore();
+  }, []);
+
+  // ── Persist playlists (local songs saved with url:"" to avoid blob URLs) ──
+  useEffect(() => {
+    if (skipSaveRef.current) return;
+    const toSave = playlists.map(p => ({
+      ...p,
+      songs: p.songs.map(s => (s.isLocal ? { ...s, url: "" } : s)),
+    }));
+    window.localStorage.setItem("jee_playlists", JSON.stringify(toSave));
+  }, [playlists]);
+
+  // ── Audio element setup (created once) ───────────────────────────────────
   useEffect(() => {
     const audio = new Audio();
     audio.volume = 0.8;
     audioRef.current = audio;
 
-    // Set up Web Audio API once — never recreated
     const initAudioContext = () => {
       if (audioCtxRef.current) return;
       try {
@@ -108,10 +151,6 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           audio.play().catch(() => {});
           return prev;
         }
-        return prev;
-      });
-      setCurrentSong(prev => {
-        if (!prev) return prev;
         return prev;
       });
       handleSongEnd();
@@ -151,12 +190,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
             } else {
               nextIdx = (idx + 1) % playlist.songs.length;
             }
-            const nextSong = playlist.songs[nextIdx];
-            if (audioRef.current) {
-              audioRef.current.src = nextSong.url;
+            const next = playlist.songs[nextIdx];
+            if (audioRef.current && next.url) {
+              audioRef.current.src = next.url;
               audioRef.current.play().catch(() => {});
             }
-            setCurrentSong(nextSong);
+            setCurrentSong(next);
             return pls;
           });
           return cpid;
@@ -167,15 +206,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  useEffect(() => {
-    const toSave = playlists.map(p => ({
-      ...p,
-      songs: p.songs.filter(s => !s.isLocal),
-    }));
-    window.localStorage.setItem("jee_playlists", JSON.stringify(toSave));
-  }, [playlists]);
-
   const playSong = (song: Song, playlistId?: string) => {
+    if (!song.url) return;
     setCurrentSong(song);
     if (playlistId) setCurrentPlaylistId(playlistId);
     if (audioRef.current) {
@@ -211,12 +243,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const playlist = playlists.find(p => p.id === currentPlaylistId);
     if (!playlist || playlist.songs.length === 0) return;
     const idx = playlist.songs.findIndex(s => s.id === currentSong.id);
-    let nextIdx: number;
-    if (isShuffle) {
-      nextIdx = Math.floor(Math.random() * playlist.songs.length);
-    } else {
-      nextIdx = (idx + 1) % playlist.songs.length;
-    }
+    const nextIdx = isShuffle
+      ? Math.floor(Math.random() * playlist.songs.length)
+      : (idx + 1) % playlist.songs.length;
     playSong(playlist.songs[nextIdx], currentPlaylistId);
   };
 
@@ -233,47 +262,55 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     playSong(playlist.songs[prevIdx], currentPlaylistId);
   };
 
-  const addPlaylist = (name: string) => {
+  const addPlaylist = (name: string) =>
     setPlaylists(prev => [...prev, { id: Date.now().toString(), name, songs: [] }]);
-  };
 
-  const deletePlaylist = (id: string) => {
+  const deletePlaylist = (id: string) =>
     setPlaylists(prev => prev.filter(p => p.id !== id));
+
+  const renamePlaylist = (id: string, name: string) =>
+    setPlaylists(prev => prev.map(p => (p.id === id ? { ...p, name } : p)));
+
+  const addSongToPlaylist = (playlistId: string, song: Song) =>
+    setPlaylists(prev =>
+      prev.map(p => (p.id === playlistId ? { ...p, songs: [...p.songs, song] } : p))
+    );
+
+  const addLocalSongToPlaylist = async (
+    playlistId: string,
+    song: Song,
+    fileData: ArrayBuffer
+  ): Promise<void> => {
+    if (song.idbKey) {
+      await idbSet(song.idbKey, fileData);
+    }
+    addSongToPlaylist(playlistId, song);
   };
 
-  const renamePlaylist = (id: string, name: string) => {
-    setPlaylists(prev => prev.map(p => p.id === id ? { ...p, name } : p));
-  };
-
-  const addSongToPlaylist = (playlistId: string, song: Song) => {
-    setPlaylists(prev => prev.map(p => {
-      if (p.id === playlistId) return { ...p, songs: [...p.songs, song] };
-      return p;
-    }));
-  };
-
-  const removeSongFromPlaylist = (playlistId: string, songId: string) => {
-    setPlaylists(prev => prev.map(p => {
-      if (p.id === playlistId) return { ...p, songs: p.songs.filter(s => s.id !== songId) };
-      return p;
-    }));
-  };
+  const removeSongFromPlaylist = (playlistId: string, songId: string) =>
+    setPlaylists(prev =>
+      prev.map(p =>
+        p.id === playlistId ? { ...p, songs: p.songs.filter(s => s.id !== songId) } : p
+      )
+    );
 
   const toggleShuffle = () => setIsShuffle(prev => !prev);
-  const toggleRepeat = () => {
-    setRepeatMode(prev => prev === "none" ? "all" : prev === "all" ? "one" : "none");
-  };
+  const toggleRepeat = () =>
+    setRepeatMode(prev => (prev === "none" ? "all" : prev === "all" ? "one" : "none"));
 
   const getAudioElement = () => audioRef.current;
 
   return (
-    <MusicContext.Provider value={{
-      playlists, currentSong, currentPlaylistId, isPlaying, volume, progress, duration,
-      isShuffle, repeatMode, analyserNode,
-      addPlaylist, deletePlaylist, renamePlaylist, addSongToPlaylist, removeSongFromPlaylist,
-      playSong, togglePlay, setVolume, seek, nextSong, prevSong,
-      toggleShuffle, toggleRepeat, getAudioElement,
-    }}>
+    <MusicContext.Provider
+      value={{
+        playlists, currentSong, currentPlaylistId, isPlaying, volume, progress, duration,
+        isShuffle, repeatMode, analyserNode,
+        addPlaylist, deletePlaylist, renamePlaylist,
+        addSongToPlaylist, addLocalSongToPlaylist, removeSongFromPlaylist,
+        playSong, togglePlay, setVolume, seek, nextSong, prevSong,
+        toggleShuffle, toggleRepeat, getAudioElement,
+      }}
+    >
       {children}
     </MusicContext.Provider>
   );
