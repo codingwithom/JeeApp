@@ -25,7 +25,6 @@ const FlipUnit = ({ value, label }: { value: number; label: string }) => (
           {value.toString().padStart(2, "0")}
         </motion.div>
       </AnimatePresence>
-      <div className="absolute top-1/2 left-0 w-full h-px bg-border pointer-events-none" />
     </div>
     <span className="text-xs text-muted-foreground mt-2 font-medium tracking-wider uppercase">
       {label}
