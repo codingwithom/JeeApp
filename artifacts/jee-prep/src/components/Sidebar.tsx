@@ -63,14 +63,6 @@ export function Sidebar() {
       <div className="p-4 border-t border-white/5 space-y-2 relative z-50">
         <Button
           variant="ghost"
-          className={cn("w-full justify-start gap-3", collapsed && "justify-center px-0")}
-          onClick={toggleTheme}
-        >
-          {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-          {!collapsed && <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>}
-        </Button>
-        <Button
-          variant="ghost"
           className={cn("w-full justify-start gap-3 text-destructive hover:bg-destructive/10 hover:text-destructive", collapsed && "justify-center px-0")}
           onClick={logout}
         >
