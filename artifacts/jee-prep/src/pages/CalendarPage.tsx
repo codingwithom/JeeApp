@@ -610,7 +610,7 @@ function WeekView({
 // ─── Tag Editor (sidebar) ─────────────────────────────────────────────────────
 function TagEditorSection() {
   const { tags, addTag, updateTag, deleteTag } = useTagsContext();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState("#3b82f6");
   const [editingId, setEditingId] = useState<string | null>(null);
