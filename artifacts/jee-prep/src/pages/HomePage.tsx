@@ -4,6 +4,7 @@ import { TodoSystem, useTodoStats } from "@/components/TodoSystem";
 import { CalendarWidget } from "@/components/CalendarWidget";
 import { ClockWidget } from "@/components/ClockWidget";
 import { StreakCard } from "@/components/StreakCard";
+import { TimeManagementWidget } from "@/components/TimeManagementWidget";
 import { motion } from "framer-motion";
 import { ListChecks } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -63,7 +64,7 @@ export default function HomePage() {
 
       <CountdownTimer />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <StreakCard />
         <TodoTrackerCard />
       </div>
@@ -73,6 +74,8 @@ export default function HomePage() {
         <CalendarWidget />
         <ClockWidget />
       </div>
+
+      <TimeManagementWidget />
     </motion.div>
   );
 }
