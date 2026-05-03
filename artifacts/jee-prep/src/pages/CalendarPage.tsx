@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ChevronLeft, ChevronRight, Plus, X, Search, Tag,
-  Repeat, Pencil, Trash2, Check, Hash,
+  Repeat, Pencil, Trash2, Check, Hash, Palette,
 } from "lucide-react";
 
 interface CalEvent {
@@ -57,12 +57,10 @@ function EventModal({
   const [color, setColor] = useState(event?.color || EVENT_COLORS[0]);
   const [recurrence, setRecurrence] = useState<CalEvent["recurrence"]>(event?.recurrence || "none");
   const [tags, setTags] = useState<string[]>(event?.tags || []);
-  const [tagInput, setTagInput] = useState("");
+  const { tags: systemTags } = useTagsContext();
 
-  const addTag = () => {
-    const t = tagInput.trim().toLowerCase().replace(/,/g, "");
-    if (t && !tags.includes(t)) setTags(p => [...p, t]);
-    setTagInput("");
+  const addTag = (tagId: string) => {
+    if (!tags.includes(tagId)) setTags(p => [...p, tagId]);
   };
 
   const handleSave = () => {
@@ -153,27 +151,51 @@ function EventModal({
 
           {/* Tags */}
           <div>
-            <p className="text-xs text-muted-foreground mb-2">Tags</p>
+            <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
+              <Palette className="h-3.5 w-3.5" />
+              Tags
+            </p>
             <div className="flex flex-wrap gap-1 mb-2">
-              {tags.map(t => (
-                <span key={t} className="flex items-center gap-1 px-2 py-0.5 bg-primary/15 text-primary text-xs rounded-full border border-primary/25">
-                  #{t}
-                  <button onClick={() => setTags(p => p.filter(x => x !== t))} className="hover:text-destructive transition-colors">
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                </span>
-              ))}
+              {tags.map(tagId => {
+                const tag = systemTags.find(t => t.id === tagId);
+                return tag ? (
+                  <span
+                    key={tagId}
+                    className="flex items-center gap-1 px-2 py-0.5 text-xs rounded-full border transition-colors"
+                    style={{
+                      backgroundColor: tag.color + "20",
+                      borderColor: tag.color + "50",
+                      color: tag.color,
+                    }}
+                  >
+                    {tag.name}
+                    <button
+                      onClick={() => setTags(p => p.filter(x => x !== tagId))}
+                      className="hover:opacity-60 transition-opacity"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </span>
+                ) : null;
+              })}
             </div>
-            <div className="flex gap-2">
-              <Input
-                size={1}
-                placeholder="Add tag — press Enter"
-                value={tagInput}
-                onChange={e => setTagInput(e.target.value)}
-                onKeyDown={e => (e.key === "Enter" || e.key === ",") && (e.preventDefault(), addTag())}
-                className="text-xs h-8"
-              />
-              <Button size="sm" variant="outline" className="h-8 text-xs shrink-0" onClick={addTag}>Add</Button>
+            <div className="flex flex-wrap gap-1">
+              {systemTags
+                .filter(t => !tags.includes(t.id))
+                .map(tag => (
+                  <button
+                    key={tag.id}
+                    onClick={() => addTag(tag.id)}
+                    className="text-[10px] px-2 py-1 rounded-full border transition-all"
+                    style={{
+                      backgroundColor: tag.color + "15",
+                      borderColor: tag.color + "40",
+                      color: tag.color,
+                    }}
+                  >
+                    + {tag.name}
+                  </button>
+                ))}
             </div>
           </div>
 
@@ -799,27 +821,6 @@ export default function CalendarPage() {
 
         {/* Tag management & filters */}
         <TagEditorSection />
-
-        {/* Event tag filters */}
-        {allTags.length > 0 && (
-          <div className="px-3 pb-3 shrink-0">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Event Tags</p>
-            <div className="flex flex-wrap gap-1">
-              {allTags.map(tag => (
-                <button
-                  key={tag}
-                  onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-                  className={`text-[10px] px-2 py-0.5 rounded-full border transition-all font-medium
-                    ${activeTag === tag
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-transparent text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"}`}
-                >
-                  #{tag}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         <div className="px-3 pb-3 shrink-0">
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">My Calendars</p>

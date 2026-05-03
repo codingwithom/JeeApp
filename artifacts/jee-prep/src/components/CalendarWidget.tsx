@@ -2,6 +2,7 @@ import { Card } from "@/components/ui/card";
 import { Clock, MapPin, Tag as TagIcon } from "lucide-react";
 import { Link } from "wouter";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { useTagsContext } from "@/context/TagsContext";
 import { motion } from "framer-motion";
 
 interface CalEvent {
@@ -26,6 +27,7 @@ function formatTime(isoString: string) {
 
 export function CalendarWidget() {
   const [events] = useLocalStorage<CalEvent[]>("jee_cal_events", []);
+  const { tags: systemTags, getTag } = useTagsContext();
   const today = getTodayStr();
 
   // Filter events for today
@@ -66,6 +68,10 @@ export function CalendarWidget() {
           todayEvents.map((ev, idx) => {
             const startTime = formatTime(ev.start);
             const endTime = formatTime(ev.end);
+            // Check if PW tag is present
+            const hasPWTag = ev.tags?.includes("tag_pw");
+            const barColor = hasPWTag ? "#ef4444" : ev.color;
+
             return (
               <motion.div
                 key={ev.id}
@@ -82,7 +88,7 @@ export function CalendarWidget() {
                 <div className="flex items-start gap-2.5 mb-1.5">
                   <div
                     className="w-1 h-6 rounded-full flex-shrink-0 mt-0.5"
-                    style={{ backgroundColor: ev.color }}
+                    style={{ backgroundColor: barColor }}
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-foreground truncate">{ev.title}</p>
@@ -104,14 +110,22 @@ export function CalendarWidget() {
                 {/* Tags */}
                 {ev.tags && ev.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1 ml-3.5">
-                    {ev.tags.map(tag => (
-                      <span
-                        key={tag}
-                        className="text-[9px] px-1.5 py-0.5 rounded-full border border-primary/25 bg-primary/10 text-primary/80"
-                      >
-                        #{tag}
-                      </span>
-                    ))}
+                    {ev.tags.map(tagId => {
+                      const tag = getTag(tagId);
+                      return tag ? (
+                        <span
+                          key={tagId}
+                          className="text-[9px] px-1.5 py-0.5 rounded-full border font-medium"
+                          style={{
+                            backgroundColor: tag.color + "20",
+                            borderColor: tag.color + "50",
+                            color: tag.color,
+                          }}
+                        >
+                          {tag.name}
+                        </span>
+                      ) : null;
+                    })}
                   </div>
                 )}
               </motion.div>
