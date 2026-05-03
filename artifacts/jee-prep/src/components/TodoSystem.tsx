@@ -535,7 +535,7 @@ export function TodoSystem() {
     <Card className="p-4 bg-card/50 backdrop-blur-sm border-white/5 flex flex-col" style={{ minHeight: 480 }}>
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="text-base font-bold text-white">ToDo List</h2>
+          <h2 className="text-base font-bold text-[#000000]">ToDo List</h2>
           <p className="text-xs text-muted-foreground">{completed}/{todayTasks.length} today</p>
         </div>
         <select
@@ -549,7 +549,6 @@ export function TodoSystem() {
           <option value="progress">By Progress</option>
         </select>
       </div>
-
       {todayTasks.length > 0 && (
         <div className="mb-3">
           <div className="flex justify-between text-xs text-muted-foreground mb-1">
@@ -559,9 +558,7 @@ export function TodoSystem() {
           <Progress value={pct} className="h-1.5" />
         </div>
       )}
-
       <AddTaskForm onAdd={addTask} />
-
       <div className="flex-1 overflow-y-auto space-y-2 pr-1" style={{ maxHeight: 320 }}>
         <AnimatePresence>
           {sorted.map(task => (
