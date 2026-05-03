@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppProvider, useAppContext } from "@/context/AppContext";
 import { MusicProvider } from "@/context/MusicContext";
+import { StreakProvider } from "@/context/StreakContext";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/LoginPage";
 import { Sidebar } from "@/components/Sidebar";
@@ -48,9 +49,9 @@ function TopBar() {
 
 function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const { user } = useAppContext();
-  
+
   if (!user) return <LoginPage />;
-  
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <Sidebar />
@@ -86,12 +87,14 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <AppProvider>
         <MusicProvider>
-          <TooltipProvider>
-            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-              <Router />
-            </WouterRouter>
-            <Toaster />
-          </TooltipProvider>
+          <StreakProvider>
+            <TooltipProvider>
+              <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+                <Router />
+              </WouterRouter>
+              <Toaster />
+            </TooltipProvider>
+          </StreakProvider>
         </MusicProvider>
       </AppProvider>
     </QueryClientProvider>

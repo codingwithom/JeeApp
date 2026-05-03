@@ -2,8 +2,9 @@ import { useAppContext } from "@/context/AppContext";
 import { CountdownTimer } from "@/components/CountdownTimer";
 import { TodoSystem, useTodoStats } from "@/components/TodoSystem";
 import { CalendarWidget } from "@/components/CalendarWidget";
+import { StreakCard } from "@/components/StreakCard";
 import { motion } from "framer-motion";
-import { BookOpen, Trophy, ListChecks } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { Card } from "@/components/ui/card";
 
 function TodoTrackerCard() {
@@ -61,17 +62,8 @@ export default function HomePage() {
 
       <CountdownTimer />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-        <Card className="p-4 bg-card border-border flex items-center gap-4">
-          <div className="h-12 w-12 rounded-full bg-blue-500/15 flex items-center justify-center border border-blue-500/25 flex-shrink-0">
-            <BookOpen className="h-6 w-6 text-blue-500" />
-          </div>
-          <div>
-            <p className="text-sm text-muted-foreground">Study Streak</p>
-            <p className="text-2xl font-bold text-foreground">12 Days</p>
-          </div>
-        </Card>
-
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <StreakCard />
         <TodoTrackerCard />
       </div>
 
