@@ -9,13 +9,12 @@ export function MiniPlayer() {
   const {
     currentSong, isPlaying, togglePlay, progress, duration, seek,
     volume, setVolume, toggleShuffle, isShuffle, toggleRepeat, repeatMode,
-    nextSong, prevSong,
+    nextSong, prevSong, stopMusic,
   } = useMusicContext();
   const { theme } = useAppContext();
-  const [isClosed, setIsClosed] = useState(false);
   const [isDraggingVolume, setIsDraggingVolume] = useState(false);
 
-  if (!currentSong || isClosed) return null;
+  if (!currentSong) return null;
 
   const formatTime = (time: number) => {
     if (!isFinite(time)) return "0:00";
@@ -140,7 +139,7 @@ export function MiniPlayer() {
         variant="ghost"
         size="icon"
         className={`h-8 w-8 ${textClass} flex-shrink-0`}
-        onClick={() => setIsClosed(true)}
+        onClick={stopMusic}
         title="Close player"
       >
         <X className="h-4 w-4" />

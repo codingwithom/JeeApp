@@ -39,6 +39,7 @@ interface MusicContextType {
   updateSong: (playlistId: string, songId: string, updates: Partial<Song>) => void;
   playSong: (song: Song, playlistId?: string) => void;
   togglePlay: () => void;
+  stopMusic: () => void;
   setVolume: (v: number) => void;
   seek: (time: number) => void;
   nextSong: () => void;
@@ -223,6 +224,16 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const stopMusic = () => {
+    if (!audioRef.current) return;
+    audioRef.current.pause();
+    audioRef.current.currentTime = 0;
+    setIsPlaying(false);
+    setCurrentSong(null);
+    setCurrentPlaylistId(null);
+    setProgress(0);
+  };
+
   const setVolume = (v: number) => {
     setVolumeState(v);
     if (audioRef.current) audioRef.current.volume = v;
@@ -306,7 +317,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         addPlaylist, deletePlaylist, renamePlaylist,
         addSongToPlaylist, addLocalSongToPlaylist, removeSongFromPlaylist,
         updateSong,
-        playSong, togglePlay, setVolume, seek, nextSong, prevSong,
+        playSong, togglePlay, stopMusic, setVolume, seek, nextSong, prevSong,
         toggleShuffle, toggleRepeat, getAudioElement,
       }}
     >

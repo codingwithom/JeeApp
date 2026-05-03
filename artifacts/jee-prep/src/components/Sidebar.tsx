@@ -60,7 +60,7 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="p-4 border-t border-white/5 space-y-2">
+      <div className="p-4 border-t border-white/5 space-y-2 relative z-50">
         <Button
           variant="ghost"
           className={cn("w-full justify-start gap-3", collapsed && "justify-center px-0")}
