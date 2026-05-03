@@ -711,7 +711,7 @@ export default function CalendarPage() {
                     placeholder="Search events, tags…"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    className="h-8 text-xs w-full"
+                    className="h-8 text-xs w-full bg-primary/15 border-primary/30 text-foreground placeholder:text-foreground/50"
                     onKeyDown={e => e.key === "Escape" && (setShowSearch(false), setSearchQuery(""))}
                   />
                 </motion.div>

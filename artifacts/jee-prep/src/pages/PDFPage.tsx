@@ -48,15 +48,15 @@ const COLORS = [
 ];
 
 const TOOLS: { id: Tool; icon: React.ReactNode; label: string }[] = [
-  { id: "select", icon: <MousePointer className="h-3.5 w-3.5" />, label: "Select" },
-  { id: "pen", icon: <Pen className="h-3.5 w-3.5" />, label: "Pen" },
-  { id: "highlighter", icon: <Highlighter className="h-3.5 w-3.5" />, label: "Highlighter" },
-  { id: "rect", icon: <Square className="h-3.5 w-3.5" />, label: "Rectangle" },
-  { id: "circle", icon: <Circle className="h-3.5 w-3.5" />, label: "Circle" },
-  { id: "triangle", icon: <Triangle className="h-3.5 w-3.5" />, label: "Triangle" },
-  { id: "arrow", icon: <MoveRight className="h-3.5 w-3.5" />, label: "Arrow" },
-  { id: "text", icon: <Type className="h-3.5 w-3.5" />, label: "Text" },
-  { id: "eraser", icon: <Eraser className="h-3.5 w-3.5" />, label: "Eraser" },
+  { id: "select", icon: <MousePointer className="h-3.5 w-3.5 text-foreground" />, label: "Select" },
+  { id: "pen", icon: <Pen className="h-3.5 w-3.5 text-foreground" />, label: "Pen" },
+  { id: "highlighter", icon: <Highlighter className="h-3.5 w-3.5 text-foreground" />, label: "Highlighter" },
+  { id: "rect", icon: <Square className="h-3.5 w-3.5 text-foreground" />, label: "Rectangle" },
+  { id: "circle", icon: <Circle className="h-3.5 w-3.5 text-foreground" />, label: "Circle" },
+  { id: "triangle", icon: <Triangle className="h-3.5 w-3.5 text-foreground" />, label: "Triangle" },
+  { id: "arrow", icon: <MoveRight className="h-3.5 w-3.5 text-foreground" />, label: "Arrow" },
+  { id: "text", icon: <Type className="h-3.5 w-3.5 text-foreground" />, label: "Text" },
+  { id: "eraser", icon: <Eraser className="h-3.5 w-3.5 text-foreground" />, label: "Eraser" },
 ];
 
 // ─── Draw helpers ─────────────────────────────────────────────────────────────
