@@ -40,6 +40,7 @@ interface MusicContextType {
   toggleShuffle: () => void;
   toggleRepeat: () => void;
   getAudioElement: () => HTMLAudioElement | null;
+  analyserNode: AnalyserNode | null;
 }
 
 const MusicContext = createContext<MusicContextType | undefined>(undefined);
@@ -67,16 +68,39 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0);
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<"none" | "one" | "all">("none");
+  const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     const audio = new Audio();
     audio.volume = 0.8;
     audioRef.current = audio;
 
+    // Set up Web Audio API once — never recreated
+    const initAudioContext = () => {
+      if (audioCtxRef.current) return;
+      try {
+        const ctx = new AudioContext();
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 128;
+        const source = ctx.createMediaElementSource(audio);
+        source.connect(analyser);
+        analyser.connect(ctx.destination);
+        audioCtxRef.current = ctx;
+        setAnalyserNode(analyser);
+      } catch {}
+    };
+
     const onTimeUpdate = () => setProgress(audio.currentTime);
     const onLoadedMetadata = () => setDuration(audio.duration);
+    const onPlay = () => {
+      initAudioContext();
+      if (audioCtxRef.current?.state === "suspended") {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    };
     const onEnded = () => {
       setRepeatMode(prev => {
         if (prev === "one") {
@@ -95,11 +119,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
+    audio.addEventListener("play", onPlay);
     audio.addEventListener("ended", onEnded);
 
     return () => {
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
+      audio.removeEventListener("play", onPlay);
       audio.removeEventListener("ended", onEnded);
       audio.pause();
     };
@@ -243,7 +269,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   return (
     <MusicContext.Provider value={{
       playlists, currentSong, currentPlaylistId, isPlaying, volume, progress, duration,
-      isShuffle, repeatMode,
+      isShuffle, repeatMode, analyserNode,
       addPlaylist, deletePlaylist, renamePlaylist, addSongToPlaylist, removeSongFromPlaylist,
       playSong, togglePlay, setVolume, seek, nextSong, prevSong,
       toggleShuffle, toggleRepeat, getAudioElement,

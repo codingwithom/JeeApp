@@ -24,26 +24,12 @@ function formatTime(s: number) {
   return `${m}:${sec.toString().padStart(2, "0")}`;
 }
 
-function WaveformCanvas({ audioElement }: { audioElement: HTMLAudioElement | null }) {
+function WaveformCanvas({ analyser }: { analyser: AnalyserNode | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<number>(0);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const ctxRef = useRef<AudioContext | null>(null);
-  const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
 
   useEffect(() => {
-    if (!audioElement || !canvasRef.current) return;
-
-    if (!ctxRef.current) {
-      ctxRef.current = new AudioContext();
-      analyserRef.current = ctxRef.current.createAnalyser();
-      analyserRef.current.fftSize = 128;
-      sourceRef.current = ctxRef.current.createMediaElementSource(audioElement);
-      sourceRef.current.connect(analyserRef.current);
-      analyserRef.current.connect(ctxRef.current.destination);
-    }
-
-    const analyser = analyserRef.current!;
+    if (!analyser || !canvasRef.current) return;
     const canvas = canvasRef.current;
     const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
@@ -71,7 +57,7 @@ function WaveformCanvas({ audioElement }: { audioElement: HTMLAudioElement | nul
 
     draw();
     return () => cancelAnimationFrame(animRef.current);
-  }, [audioElement]);
+  }, [analyser]);
 
   return (
     <canvas
@@ -233,7 +219,7 @@ export default function MusicPage() {
     addPlaylist, deletePlaylist, renamePlaylist,
     removeSongFromPlaylist, playSong, togglePlay,
     setVolume, seek, nextSong, prevSong, toggleShuffle, toggleRepeat,
-    getAudioElement,
+    analyserNode,
   } = useMusicContext();
 
   const [selectedPlaylistId, setSelectedPlaylistId] = useState<string>(playlists[0]?.id || "default");
@@ -244,7 +230,6 @@ export default function MusicPage() {
   const [editingName, setEditingName] = useState("");
 
   const selectedPlaylist = playlists.find(p => p.id === selectedPlaylistId) || playlists[0];
-  const audioElement = getAudioElement();
 
   const handleCreatePlaylist = () => {
     if (!newPlaylistName.trim()) return;
@@ -467,7 +452,7 @@ export default function MusicPage() {
                 </div>
               </div>
 
-              {audioElement && <WaveformCanvas audioElement={audioElement} />}
+              <WaveformCanvas analyser={analyserNode} />
 
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="tabular-nums">{formatTime(progress)}</span>
